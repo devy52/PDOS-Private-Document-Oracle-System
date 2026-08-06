@@ -128,11 +128,11 @@ export default function EmployeeManagement(_props: Props) {
       if (actionType === 'delete') {
         const targetId = actionTarget.id
 
-        // Step 1: Nullify FK references in related tables to preserve audit trail
-        const nullifyOps = [
-          supabase.from('access_requests').update({ employee_id: null as unknown as undefined }).eq('employee_id', targetId),
+        // Step 1: Clean up related records (delete child rows with NOT NULL FKs, nullify nullable FKs)
+        const cleanupOps = [
+          supabase.from('access_requests').delete().eq('employee_id', targetId),
           supabase.from('access_requests').update({ reviewed_by: null as unknown as undefined }).eq('reviewed_by', targetId),
-          supabase.from('audit_log').update({ employee_id: null as unknown as undefined }).eq('employee_id', targetId),
+          supabase.from('audit_log').delete().eq('employee_id', targetId),
           supabase.from('audit_log').update({ performed_by: null as unknown as undefined }).eq('performed_by', targetId),
           supabase.from('notifications').delete().eq('user_id', targetId),
           supabase.from('chat_messages').delete().eq('employee_id', targetId),
@@ -140,10 +140,10 @@ export default function EmployeeManagement(_props: Props) {
           supabase.from('documents').update({ created_by: null as unknown as undefined }).eq('created_by', targetId),
         ]
 
-        const nullifyResults = await Promise.all(nullifyOps)
-        const nullifyErrors = nullifyResults.filter(r => r.error).map(r => r.error!.message)
-        if (nullifyErrors.length > 0) {
-          throw new Error('Failed to clean up related records: ' + nullifyErrors.join('; '))
+        const cleanupResults = await Promise.all(cleanupOps)
+        const cleanupErrors = cleanupResults.filter(r => r.error).map(r => r.error!.message)
+        if (cleanupErrors.length > 0) {
+          throw new Error('Failed to clean up related records: ' + cleanupErrors.join('; '))
         }
 
         // Step 2: Delete the profile

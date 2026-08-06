@@ -15,6 +15,7 @@ import {
   Check,
   Inbox,
   ClipboardList,
+  Plus,
 } from 'lucide-react'
 import type { ClearanceTier, UserRole } from '../../lib/types'
 import { CLEARANCE_LABELS, CLEARANCE_SHORT_LABELS, STATUS_LABELS } from '../../lib/constants'
@@ -589,6 +590,31 @@ export default function ChatLayout({ user, inline }: Props) {
     saveMessage(assistantMsg)
   }
 
+  const handleNewChat = async () => {
+    try {
+      const { data: newSession, error: createError } = await supabase
+        .from('chat_sessions')
+        .insert({ employee_id: user.id })
+        .select('id')
+        .single()
+      if (createError) throw createError
+      setSessionId(newSession!.id)
+      setSelectedDoc(null)
+      setMessages([
+        {
+          id: 'welcome',
+          role: 'assistant',
+          content: `Welcome, ${user.name}. I'm PDOS, your document search assistant. Ask me anything about our company documents, and I'll find the relevant information for you.\n\nYour current clearance: **${CLEARANCE_LABELS[user.clearance_tier]} (${CLEARANCE_SHORT_LABELS[user.clearance_tier]})**`,
+          timestamp: new Date(),
+          type: 'answer',
+        },
+      ])
+      toast.success('Started a new chat session')
+    } catch (err: any) {
+      toast.error('Failed to create new chat session.')
+    }
+  }
+
   const handleSignOut = async () => {
     await supabase.auth.signOut()
   }
@@ -633,8 +659,8 @@ export default function ChatLayout({ user, inline }: Props) {
           }}
         />
         {/* ── Document Filter Bar ── */}
-        <div className="shrink-0 px-4 sm:px-6 pt-4 pb-0">
-          <div className="relative">
+        <div className="shrink-0 px-4 sm:px-6 pt-4 pb-0 flex items-center gap-2">
+          <div className="flex-1 relative">
             <button
               onClick={() => setShowDocDropdown(!showDocDropdown)}
               className="w-full flex items-center gap-2 px-3 py-1.5 bg-surface border border-border rounded-lg text-xs text-muted hover:text-foreground hover:border-secondary/40 transition-all cursor-pointer"
@@ -710,6 +736,15 @@ export default function ChatLayout({ user, inline }: Props) {
               </>
             )}
           </div>
+          <button
+            onClick={handleNewChat}
+            className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-surface border border-border rounded-lg text-xs text-muted hover:text-foreground hover:border-secondary/40 transition-all cursor-pointer"
+            title="Start a new chat session"
+            aria-label="New Chat"
+          >
+            <Plus size={14} />
+            <span className="hidden sm:inline">New Chat</span>
+          </button>
         </div>
 
         {/* ── Chat Card ── */}
@@ -1041,8 +1076,8 @@ export default function ChatLayout({ user, inline }: Props) {
         {activeTab === 'chat' && (
           <div className="flex-1 flex flex-col overflow-hidden">
             {/* ── Document Filter Bar ── */}
-            <div className="shrink-0 px-4 sm:px-6 pt-4 pb-0">
-              <div className="relative">
+            <div className="shrink-0 px-4 sm:px-6 pt-4 pb-0 flex items-center gap-2">
+              <div className="flex-1 relative">
                 <button
                   onClick={() => setShowDocDropdown(!showDocDropdown)}
                   className="w-full flex items-center gap-2 px-3 py-1.5 bg-surface border border-border rounded-lg text-xs text-muted hover:text-foreground hover:border-secondary/40 transition-all cursor-pointer"
@@ -1118,6 +1153,15 @@ export default function ChatLayout({ user, inline }: Props) {
                   </>
                 )}
               </div>
+              <button
+                onClick={handleNewChat}
+                className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-surface border border-border rounded-lg text-xs text-muted hover:text-foreground hover:border-secondary/40 transition-all cursor-pointer"
+                title="Start a new chat session"
+                aria-label="New Chat"
+              >
+                <Plus size={14} />
+                <span className="hidden sm:inline">New Chat</span>
+              </button>
             </div>
 
             {/* ── Chat Card ── */}
