@@ -9,6 +9,7 @@ import {
   User,
   MessageSquare,
   ChevronDown,
+  ChevronUp,
   Search,
   X,
   Check,
@@ -113,6 +114,15 @@ const CLEARANCE_ORDER: Record<string, number> = {
 
 type EmployeeTab = 'chat' | 'profile' | 'requests'
 
+// --------------------------------------------------------------------------
+// Sidebar navigation config
+// --------------------------------------------------------------------------
+const SIDEBAR_TABS: { key: EmployeeTab; label: string; icon: React.ElementType }[] = [
+  { key: 'chat', label: 'Chat', icon: MessageSquare },
+  { key: 'requests', label: 'My Requests', icon: ClipboardList },
+  { key: 'profile', label: 'Profile', icon: User },
+]
+
 export default function ChatLayout({ user }: Props) {
   // ---- Tab state ----
   const [activeTab, setActiveTab] = useState<EmployeeTab>('chat')
@@ -125,6 +135,8 @@ export default function ChatLayout({ user }: Props) {
   const [chatInitialized, setChatInitialized] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const messagesContainerRef = useRef<HTMLDivElement>(null)
+  const [userScrolledUp, setUserScrolledUp] = useState(false)
+  const [showScrollButtons, setShowScrollButtons] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
   // ---- Document dropdown state ----
@@ -151,7 +163,6 @@ export default function ChatLayout({ user }: Props) {
 
   const initChat = async () => {
     try {
-      // Find most recent session for this employee
       const { data: existingSessions } = await supabase
         .from('chat_sessions')
         .select('id')
@@ -164,7 +175,6 @@ export default function ChatLayout({ user }: Props) {
       if (existingSessions && existingSessions.length > 0) {
         currentSessionId = existingSessions[0].id
       } else {
-        // Create new session
         const { data: newSession, error: createError } = await supabase
           .from('chat_sessions')
           .insert({ employee_id: user.id })
@@ -177,7 +187,6 @@ export default function ChatLayout({ user }: Props) {
 
       setSessionId(currentSessionId)
 
-      // Load previous messages
       const { data: oldMessages } = await supabase
         .from('chat_messages')
         .select('*')
@@ -186,7 +195,6 @@ export default function ChatLayout({ user }: Props) {
 
       const loadedMessages: ChatMessage[] = []
 
-      // Add the welcome message first
       loadedMessages.push({
         id: 'welcome',
         role: 'assistant',
@@ -215,7 +223,6 @@ export default function ChatLayout({ user }: Props) {
       setChatInitialized(true)
     } catch (err: any) {
       console.error('Failed to initialize chat:', err)
-      // Fallback: just start with welcome
       setMessages([
         {
           id: 'welcome',
@@ -229,7 +236,6 @@ export default function ChatLayout({ user }: Props) {
     }
   }
 
-  // Save a message to the database
   const saveMessage = useCallback(
     async (msg: ChatMessage) => {
       if (!sessionId || msg.id === 'welcome') return
@@ -246,8 +252,6 @@ export default function ChatLayout({ user }: Props) {
           required_clearance: msg.requiredClearance || null,
           variant: msg.variant || null,
         })
-
-        // Update session timestamp
         await supabase
           .from('chat_sessions')
           .update({ updated_at: new Date().toISOString() })
@@ -294,7 +298,6 @@ export default function ChatLayout({ user }: Props) {
   useEffect(() => {
     loadNotifications()
 
-    // Subscribe to new notifications in realtime
     const channel = supabase
       .channel('employee-notifications')
       .on(
@@ -365,7 +368,6 @@ export default function ChatLayout({ user }: Props) {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
   }
 
-  // Close notification dropdown on outside click
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
@@ -379,7 +381,7 @@ export default function ChatLayout({ user }: Props) {
   }, [showNotifications])
 
   // ================================================================
-  // 4. REALTIME ACCESS REQUEST UPDATES (existing listener)
+  // 4. REALTIME ACCESS REQUEST UPDATES
   // ================================================================
   useEffect(() => {
     const channel = supabase
@@ -443,19 +445,22 @@ export default function ChatLayout({ user }: Props) {
     }
   }, [user.id])
 
-  // Auto-scroll — only when the user is near the bottom, or when they just sent a message
+  // ================================================================
+  // 5. AUTO-SCROLL & SCROLL-TO BUTTONS
+  // ================================================================
+
+  // Auto-scroll — only when user is near bottom or just sent a message
   useEffect(() => {
     const container = messagesContainerRef.current
     const lastMessage = messages[messages.length - 1]
 
-    // Always scroll when the user just sent a message (they want to see it)
     if (lastMessage?.role === 'user') {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+      setUserScrolledUp(false)
       return
     }
 
-    // Otherwise, only scroll if the conversation is already near the bottom
-    if (container) {
+    if (container && !userScrolledUp) {
       const distanceFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight
       if (distanceFromBottom < 100) {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -463,8 +468,35 @@ export default function ChatLayout({ user }: Props) {
     }
   }, [messages, loading])
 
+  // Track scroll position to show/hide scroll-to buttons
+  const handleScroll = useCallback(() => {
+    const container = messagesContainerRef.current
+    if (!container || messages.length === 0) return
+
+    const distanceFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight
+    const isNearBottom = distanceFromBottom < 100
+
+    setShowScrollButtons(messages.length > 2 && !isNearBottom)
+
+    if (isNearBottom) {
+      setUserScrolledUp(false)
+    }
+  }, [messages.length])
+
+  const scrollToFirst = useCallback(() => {
+    const container = messagesContainerRef.current
+    if (!container || messages.length === 0) return
+    container.scrollTo({ top: 0, behavior: 'smooth' })
+    setUserScrolledUp(true)
+  }, [messages.length])
+
+  const scrollToLast = useCallback(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+    setUserScrolledUp(false)
+  }, [])
+
   // ================================================================
-  // 5. SEND MESSAGE
+  // 6. SEND MESSAGE
   // ================================================================
   const handleSend = async () => {
     const query = input.trim()
@@ -574,7 +606,6 @@ export default function ChatLayout({ user }: Props) {
   }
 
   const handleNewChat = () => {
-    // Reset the conversation to just the welcome message (local state only)
     setMessages([createWelcomeMessage(user)])
   }
 
@@ -589,7 +620,6 @@ export default function ChatLayout({ user }: Props) {
     }
   }
 
-  // Auto-resize textarea
   useEffect(() => {
     if (inputRef.current) {
       inputRef.current.style.height = 'auto'
@@ -597,13 +627,11 @@ export default function ChatLayout({ user }: Props) {
     }
   }, [input])
 
-  // Focus search input when dropdown opens
   useEffect(() => {
     if (showDocDropdown && docSearchRef.current) {
       docSearchRef.current.focus()
     }
   }, [showDocDropdown])
-
   return (
     <div className="flex h-screen bg-background">
       <Toaster
@@ -619,152 +647,169 @@ export default function ChatLayout({ user }: Props) {
         }}
       />
 
-      {/* === CHAT TAB === */}
-      {activeTab === 'chat' && (
-        <div className="flex-1 flex flex-col">
-          {/* ── Header ── */}
-          <header className="h-16 border-b border-border flex items-center justify-between px-4 sm:px-6 shrink-0 bg-surface/60 backdrop-blur-sm">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
-                <Shield size={16} className="text-accent" />
-              </div>
-              <div>
-                <h1 className="text-sm font-semibold text-foreground font-heading">
-                  PDOS
-                </h1>
-                <p className="text-[11px] text-muted">
-                  {selectedDoc ? `Searching: ${selectedDoc.project_name}` : 'Document Search'}
-                </p>
-              </div>
-            </div>
+      {/* ================================================================ */}
+      {/* Sidebar — left side, matching HRLayout                          */}
+      {/* ================================================================ */}
+      <aside className="w-64 bg-surface flex flex-col border-r border-border shrink-0">
+        {/* Brand */}
+        <div className="h-16 flex items-center gap-3 px-5 border-b border-border">
+          <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
+            <Shield size={16} className="text-accent" />
+          </div>
+          <div>
+            <h1 className="text-sm font-semibold text-foreground font-heading">
+              PDOS
+            </h1>
+            <p className="text-[11px] text-muted">
+              {CLEARANCE_SHORT_LABELS[user.clearance_tier]}
+            </p>
+          </div>
+        </div>
 
-            <div className="flex items-center gap-2">
-              {/* New Chat Button */}
+        {/* Navigation */}
+        <nav className="flex-1 py-3 space-y-0.5 px-2">
+          {SIDEBAR_TABS.map((tab) => {
+            const Icon = tab.icon
+            const isActive = activeTab === tab.key
+            return (
               <button
-                onClick={handleNewChat}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-foreground bg-surface border border-border rounded-md hover:bg-surface-low hover:border-secondary/40 active:scale-95 transition-all cursor-pointer"
-                title="Start a new chat"
-                aria-label="Start a new chat"
+                key={tab.key}
+                onClick={() => setActiveTab(tab.key)}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm rounded-md transition-all cursor-pointer ${
+                  isActive
+                    ? 'bg-surface-low text-foreground border-l-[3px] border-secondary'
+                    : 'text-muted hover:text-foreground hover:bg-surface-low border-l-[3px] border-transparent'
+                }`}
+                aria-current={isActive ? 'page' : undefined}
               >
-                <Plus size={14} />
-                New Chat
+                <Icon size={16} />
+                <span>{tab.label}</span>
               </button>
+            )
+          })}
+        </nav>
 
-              {/* Notifications Bell */}
-              <div className="relative" ref={notifRef}>
-                <button
-                  onClick={() => setShowNotifications(!showNotifications)}
-                  className="relative p-2 text-muted hover:text-foreground hover:bg-surface-low rounded-md transition-all cursor-pointer"
-                  aria-label={`Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
-                >
-                  <Bell size={16} />
-                  {unreadCount > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 flex items-center justify-center min-w-[16px] h-4 px-1 text-[10px] font-bold text-background bg-destructive rounded-full leading-none">
-                      {unreadCount > 9 ? '9+' : unreadCount}
-                    </span>
-                  )}
-                </button>
-
-                {/* Notification Dropdown */}
-                {showNotifications && (
-                  <div className="absolute right-0 top-full mt-2 w-80 bg-surface border border-border rounded-lg shadow-lg z-50 animate-fade-in max-h-96 flex flex-col">
-                    <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
-                      <span className="text-sm font-semibold text-foreground">Notifications</span>
-                      {unreadCount > 0 && (
-                        <button
-                          onClick={markAllAsRead}
-                          className="text-xs text-secondary hover:text-secondary/80 transition-colors cursor-pointer"
-                        >
-                          Mark all read
-                        </button>
-                      )}
-                    </div>
-                    <div className="overflow-y-auto flex-1">
-                      {notifications.length === 0 ? (
-                        <div className="p-6 text-center text-muted text-sm">
-                          No notifications yet
-                        </div>
-                      ) : (
-                        notifications.map((notif) => (
-                          <button
-                            key={notif.id}
-                            onClick={() => markAsRead(notif.id)}
-                            className={`w-full text-left px-4 py-3 border-b border-border/50 last:border-0 hover:bg-surface-low transition-all cursor-pointer ${
-                              !notif.read ? 'bg-surface-low/40' : ''
-                            }`}
-                          >
-                            <div className="flex items-start gap-2.5">
-                              <div
-                                className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
-                                  notif.type === 'access_approved'
-                                    ? 'bg-success/20 text-success'
-                                    : 'bg-destructive/20 text-destructive'
-                                }`}
-                              >
-                                {notif.type === 'access_approved' ? (
-                                  <Check size={12} />
-                                ) : (
-                                  <X size={12} />
-                                )}
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <p className="text-sm font-medium text-foreground">
-                                  {notif.title}
-                                </p>
-                                <p className="text-xs text-muted mt-0.5 line-clamp-2">
-                                  {notif.message}
-                                </p>
-                                <p className="text-[10px] text-muted/50 mt-1">
-                                  {formatDate(notif.created_at)}
-                                </p>
-                              </div>
-                              {!notif.read && (
-                                <span className="w-2 h-2 rounded-full bg-secondary shrink-0 mt-1.5" />
-                              )}
-                            </div>
-                          </button>
-                        ))
-                      )}
-                    </div>
-                  </div>
+        {/* User section at bottom */}
+        <div className="p-4 border-t border-border">
+          {/* Notifications */}
+          <div className="relative mb-3" ref={notifRef}>
+            <button
+              onClick={() => setShowNotifications(!showNotifications)}
+              className="w-full flex items-center gap-3 px-3 py-2 text-sm text-muted hover:text-foreground hover:bg-surface-low rounded-md transition-all cursor-pointer"
+              aria-label={`Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
+            >
+              <div className="relative">
+                <Bell size={16} />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 flex items-center justify-center min-w-[14px] h-3.5 px-1 text-[9px] font-bold text-background bg-destructive rounded-full leading-none">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
                 )}
               </div>
+              <span>Notifications</span>
+            </button>
 
-              {/* My Requests Button */}
-              <button
-                onClick={() => setActiveTab('requests')}
-                className="p-2 text-muted hover:text-foreground hover:bg-surface-low rounded-md transition-all cursor-pointer"
-                title="My Requests"
-                aria-label="My Requests"
-              >
-                <ClipboardList size={16} />
-              </button>
+            {showNotifications && (
+              <div className="absolute left-0 bottom-full mb-2 w-80 bg-surface border border-border rounded-lg shadow-lg z-50 animate-fade-in max-h-96 flex flex-col">
+                <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
+                  <span className="text-sm font-semibold text-foreground">Notifications</span>
+                  {unreadCount > 0 && (
+                    <button
+                      onClick={markAllAsRead}
+                      className="text-xs text-secondary hover:text-secondary/80 transition-colors cursor-pointer"
+                    >
+                      Mark all read
+                    </button>
+                  )}
+                </div>
+                <div className="overflow-y-auto flex-1">
+                  {notifications.length === 0 ? (
+                    <div className="p-6 text-center text-muted text-sm">
+                      No notifications yet
+                    </div>
+                  ) : (
+                    notifications.map((notif) => (
+                      <button
+                        key={notif.id}
+                        onClick={() => markAsRead(notif.id)}
+                        className={`w-full text-left px-4 py-3 border-b border-border/50 last:border-0 hover:bg-surface-low transition-all cursor-pointer ${
+                          !notif.read ? 'bg-surface-low/40' : ''
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <div
+                            className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
+                              notif.type === 'access_approved'
+                                ? 'bg-success/20 text-success'
+                                : 'bg-destructive/20 text-destructive'
+                            }`}
+                          >
+                            {notif.type === 'access_approved' ? (
+                              <Check size={12} />
+                            ) : (
+                              <X size={12} />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-medium text-foreground">
+                              {notif.title}
+                            </p>
+                            <p className="text-xs text-muted mt-0.5 line-clamp-2">
+                              {notif.message}
+                            </p>
+                            <p className="text-[10px] text-muted/50 mt-1">
+                              {formatDate(notif.created_at)}
+                            </p>
+                          </div>
+                          {!notif.read && (
+                            <span className="w-2 h-2 rounded-full bg-secondary shrink-0 mt-1.5" />
+                          )}
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
 
-              {/* Profile Button */}
-              <button
-                onClick={() => setActiveTab('profile')}
-                className="p-2 text-muted hover:text-foreground hover:bg-surface-low rounded-md transition-all cursor-pointer"
-                title="Profile"
-                aria-label="Profile"
-              >
-                <User size={16} />
-              </button>
-
-              {/* Sign Out */}
-              <button
-                onClick={handleSignOut}
-                className="p-2 text-muted hover:text-destructive hover:bg-destructive/10 rounded-md transition-all cursor-pointer"
-                title="Sign Out"
-                aria-label="Sign Out"
-              >
-                <LogOut size={16} />
-              </button>
+          {/* User info */}
+          <button
+            onClick={() => setActiveTab('profile')}
+            className="flex items-center gap-3 mb-3 w-full text-left cursor-pointer"
+          >
+            <div className="w-8 h-8 rounded-full bg-surface-low flex items-center justify-center">
+              <User size={16} className="text-muted" />
             </div>
-          </header>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-foreground truncate">
+                {user.name}
+              </p>
+              <p className="text-[11px] text-muted">{user.employee_id}</p>
+            </div>
+          </button>
 
-          {/* ── Document Filter Bar ── */}
-          <div className="px-4 sm:px-6 pt-3 pb-0 shrink-0">
-            <div className="max-w-3xl mx-auto">
+          {/* Sign Out */}
+          <button
+            onClick={handleSignOut}
+            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-muted hover:text-destructive hover:bg-destructive/10 rounded-md transition-all cursor-pointer"
+          >
+            <LogOut size={14} />
+            <span>Sign Out</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* ================================================================ */}
+      {/* Main Content                                                     */}
+      {/* ================================================================ */}
+      <main className="flex-1 flex flex-col overflow-hidden">
+
+        {/* === CHAT TAB === */}
+        {activeTab === 'chat' && (
+          <div className="flex-1 flex flex-col overflow-hidden">
+            {/* ── Document Filter Bar ── */}
+            <div className="shrink-0 px-4 sm:px-6 pt-4 pb-0">
               <div className="relative">
                 <button
                   onClick={() => setShowDocDropdown(!showDocDropdown)}
@@ -842,166 +887,168 @@ export default function ChatLayout({ user }: Props) {
                 )}
               </div>
             </div>
-          </div>
 
-          {/* ── Chat Card ── */}
-          <div className="flex-1 flex flex-col p-4 sm:p-6 overflow-hidden">
-            <div className="flex-1 flex flex-col bg-surface border border-border rounded-lg overflow-hidden">
-              {/* Messages */}
-              <div ref={messagesContainerRef} className="flex-1 overflow-y-auto px-4 py-5">
-                <div className="max-w-3xl mx-auto space-y-5">
-                  {messages.map((msg) => (
-                    <div
-                      key={msg.id}
-                      className={`flex ${
-                        msg.role === 'user' ? 'justify-end' : 'justify-start'
-                      } animate-fade-in`}
-                    >
-                      {msg.role === 'assistant' && (
-                        <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shrink-0 mt-0.5 mr-2.5">
-                          <Shield size={15} className="text-accent" />
-                        </div>
-                      )}
-
+            {/* ── Chat Card ── */}
+            <div className="flex-1 flex flex-col p-4 sm:p-6 overflow-hidden">
+              <div className="flex-1 flex flex-col bg-surface border border-border rounded-lg overflow-hidden relative">
+                {/* Messages */}
+                <div
+                  ref={messagesContainerRef}
+                  onScroll={handleScroll}
+                  className="flex-1 overflow-y-auto px-4 py-5"
+                >
+                  <div className="max-w-3xl mx-auto space-y-5">
+                    {messages.map((msg) => (
                       <div
-                        className={`max-w-[78%] sm:max-w-[70%] ${
-                          msg.role === 'user'
-                            ? 'bg-secondary/15 border border-secondary/25 rounded-xl rounded-br-sm px-4 py-2.5'
-                            : msg.type === 'blocked'
-                            ? 'bg-warning/10 border border-warning/30 rounded-xl px-4 py-3'
-                            : msg.type === 'approved_notification'
-                            ? msg.variant === 'denied'
-                              ? 'bg-destructive/10 border border-destructive/30 rounded-xl px-4 py-3'
-                              : 'bg-accent/10 border border-accent/30 rounded-xl px-4 py-3'
-                            : 'bg-surface-low border border-border rounded-xl rounded-bl-sm px-4 py-2.5'
-                        }`}
+                        key={msg.id}
+                        className={`flex ${
+                          msg.role === 'user' ? 'justify-end' : 'justify-start'
+                        } animate-fade-in`}
                       >
-                        <div className="text-sm text-foreground whitespace-pre-wrap leading-relaxed">
-                          {renderInlineMarkdown(msg.content)}
-                        </div>
-
-                        {msg.type === 'blocked' && msg.documentId && (
-                          <div className="mt-3 pt-3 border-t border-warning/20">
-                            <div className="flex items-center gap-2 text-xs text-warning mb-2">
-                              <Lock size={12} />
-                              <span>
-                                Requires{' '}
-                                {CLEARANCE_LABELS[msg.requiredClearance || 'executive']} ({CLEARANCE_SHORT_LABELS[msg.requiredClearance || 'executive']}){' '}
-                                clearance
-                              </span>
-                            </div>
-                            <button
-                              onClick={() => handleRequestAccess(msg.documentId!, msg.documentName || 'this document')}
-                              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-warning bg-warning/10 hover:bg-warning/20 rounded-md transition-all cursor-pointer"
-                            >
-                              Request Access
-                            </button>
+                        {msg.role === 'assistant' && (
+                          <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shrink-0 mt-0.5 mr-2.5">
+                            <Shield size={15} className="text-accent" />
                           </div>
                         )}
-                      </div>
 
-                      {msg.id !== 'welcome' && (
-                        <p
-                          className={`text-[10px] text-muted/50 mt-1 ${
-                            msg.role === 'user' ? 'text-right mr-1' : 'ml-1'
+                        <div
+                          className={`max-w-[78%] sm:max-w-[70%] ${
+                            msg.role === 'user'
+                              ? 'bg-secondary/15 border border-secondary/25 rounded-xl rounded-br-sm px-4 py-2.5'
+                              : msg.type === 'blocked'
+                              ? 'bg-warning/10 border border-warning/30 rounded-xl px-4 py-3'
+                              : msg.type === 'approved_notification'
+                              ? msg.variant === 'denied'
+                                ? 'bg-destructive/10 border border-destructive/30 rounded-xl px-4 py-3'
+                                : 'bg-accent/10 border border-accent/30 rounded-xl px-4 py-3'
+                              : 'bg-surface-low border border-border rounded-xl rounded-bl-sm px-4 py-2.5'
                           }`}
                         >
-                          {formatTime(msg.timestamp)}
-                        </p>
-                      )}
-                    </div>
-                  ))}
-
-                  {loading && (
-                    <div className="flex justify-start animate-fade-in">
-                      <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shrink-0 mr-2.5">
-                        <Shield size={15} className="text-accent" />
-                      </div>
-                      <div className="bg-surface-low border border-border rounded-xl px-4 py-3">
-                        <div className="flex items-center gap-2" role="status" aria-live="polite">
-                          <div className="flex gap-1">
-                            <span className="typing-dot" />
-                            <span className="typing-dot" />
-                            <span className="typing-dot" />
+                          <div className="text-sm text-foreground whitespace-pre-wrap leading-relaxed">
+                            {renderInlineMarkdown(msg.content)}
                           </div>
-                          <span className="text-xs text-muted">Searching documents</span>
-                          <span className="sr-only">PDOS is searching your documents</span>
+
+                          {msg.type === 'blocked' && msg.documentId && (
+                            <div className="mt-3 pt-3 border-t border-warning/20">
+                              <div className="flex items-center gap-2 text-xs text-warning mb-2">
+                                <Lock size={12} />
+                                <span>
+                                  Requires{' '}
+                                  {CLEARANCE_LABELS[msg.requiredClearance || 'executive']} ({CLEARANCE_SHORT_LABELS[msg.requiredClearance || 'executive']}){' '}
+                                  clearance
+                                </span>
+                              </div>
+                              <button
+                                onClick={() => handleRequestAccess(msg.documentId!, msg.documentName || 'this document')}
+                                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-warning bg-warning/10 hover:bg-warning/20 rounded-md transition-all cursor-pointer"
+                              >
+                                Request Access
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        {msg.id !== 'welcome' && (
+                          <p
+                            className={`text-[10px] text-muted/50 mt-1 ${
+                              msg.role === 'user' ? 'text-right mr-1' : 'ml-1'
+                            }`}
+                          >
+                            {formatTime(msg.timestamp)}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+
+                    {loading && (
+                      <div className="flex justify-start animate-fade-in">
+                        <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shrink-0 mr-2.5">
+                          <Shield size={15} className="text-accent" />
+                        </div>
+                        <div className="bg-surface-low border border-border rounded-xl px-4 py-3">
+                          <div className="flex items-center gap-2" role="status" aria-live="polite">
+                            <div className="flex gap-1">
+                              <span className="typing-dot" />
+                              <span className="typing-dot" />
+                              <span className="typing-dot" />
+                            </div>
+                            <span className="text-xs text-muted">Searching documents</span>
+                            <span className="sr-only">PDOS is searching your documents</span>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  )}
+                    )}
 
-                  <div ref={messagesEndRef} />
+                    <div ref={messagesEndRef} />
+                  </div>
                 </div>
-              </div>
 
-              {/* Input bar */}
-              <div className="shrink-0 border-t border-border p-4">
-                <div className="max-w-3xl mx-auto space-y-2">
-                  <div className="flex items-end gap-2">
-                    <textarea
-                      ref={inputRef}
-                      value={input}
-                      onChange={(e) => setInput(e.target.value)}
-                      onKeyDown={handleKeyDown}
-                      placeholder="Ask a question about company documents…"
-                      className="flex-1 resize-none min-h-[44px] max-h-[120px] bg-background border border-border rounded-lg px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted/60 outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/20 transition-all"
-                      rows={1}
-                      disabled={loading}
-                    />
+                {/* Scroll-to buttons (floating on right side) */}
+                {showScrollButtons && messages.length > 2 && (
+                  <div className="absolute right-4 top-4 flex flex-col gap-1 z-10">
                     <button
-                      onClick={handleSend}
-                      disabled={!input.trim() || loading}
-                      className="h-[44px] w-[44px] flex items-center justify-center rounded-lg bg-accent text-background hover:bg-accent/90 active:scale-95 disabled:opacity-40 disabled:active:scale-100 transition-all cursor-pointer"
-                      aria-label="Send message"
+                      onClick={scrollToFirst}
+                      className="w-8 h-8 flex items-center justify-center bg-surface border border-border rounded-md text-muted hover:text-foreground hover:bg-surface-low shadow-md transition-all active:scale-95 cursor-pointer"
+                      title="Go to first message"
+                      aria-label="Scroll to first message"
                     >
-                      <Send size={16} />
+                      <ChevronUp size={14} />
+                    </button>
+                    <button
+                      onClick={scrollToLast}
+                      className="w-8 h-8 flex items-center justify-center bg-surface border border-border rounded-md text-muted hover:text-foreground hover:bg-surface-low shadow-md transition-all active:scale-95 cursor-pointer"
+                      title="Go to latest message"
+                      aria-label="Scroll to latest message"
+                    >
+                      <ChevronDown size={14} />
                     </button>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-muted/60">
-                    <span>Enter to send · Shift+Enter for new line</span>
-                    <span>{selectedDoc ? `Filtered: ${selectedDoc.project_name}` : 'All documents · filtered by clearance'}</span>
+                )}
+
+                {/* Input bar */}
+                <div className="shrink-0 border-t border-border p-4">
+                  <div className="max-w-3xl mx-auto space-y-2">
+                    <div className="flex items-end gap-2">
+                      <textarea
+                        ref={inputRef}
+                        value={input}
+                        onChange={(e) => setInput(e.target.value)}
+                        onKeyDown={handleKeyDown}
+                        placeholder="Ask a question about company documents…"
+                        className="flex-1 resize-none min-h-[44px] max-h-[120px] bg-background border border-border rounded-lg px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted/60 outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/20 transition-all"
+                        rows={1}
+                        disabled={loading}
+                      />
+                      <button
+                        onClick={handleSend}
+                        disabled={!input.trim() || loading}
+                        className="h-[44px] w-[44px] flex items-center justify-center rounded-lg bg-accent text-background hover:bg-accent/90 active:scale-95 disabled:opacity-40 disabled:active:scale-100 transition-all cursor-pointer"
+                        aria-label="Send message"
+                      >
+                        <Send size={16} />
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-muted/60">
+                      <span>Enter to send · Shift+Enter for new line</span>
+                      <span>{selectedDoc ? `Filtered: ${selectedDoc.project_name}` : 'All documents · filtered by clearance'}</span>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* === PROFILE TAB === */}
-      {activeTab === 'profile' && (
-        <div className="flex-1 flex flex-col">
-          <header className="h-16 border-b border-border flex items-center justify-between px-4 sm:px-6 shrink-0 bg-surface/60 backdrop-blur-sm">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
-                <Shield size={16} className="text-accent" />
-              </div>
-              <div>
-                <h1 className="text-sm font-semibold text-foreground font-heading">
-                  PDOS
-                </h1>
-                <p className="text-[11px] text-muted">My Profile</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setActiveTab('chat')}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-muted hover:text-foreground bg-surface border border-border rounded-md hover:bg-surface-low transition-all cursor-pointer"
-              >
-                <MessageSquare size={13} />
-                Back to Chat
-              </button>
-            </div>
-          </header>
-          <div className="flex-1 overflow-y-auto">
+        {/* === PROFILE TAB === */}
+        {activeTab === 'profile' && (
+          <div className="flex-1 flex flex-col">
             <ProfilePage user={user} />
           </div>
-        </div>
-      )}
+        )}
 
-      {/* === MY REQUESTS TAB === */}
-      {activeTab === 'requests' && <MyRequestsPanel user={user} onBack={() => setActiveTab('chat')} />}
+        {/* === MY REQUESTS TAB === */}
+        {activeTab === 'requests' && <MyRequestsPanel user={user} onBack={() => setActiveTab('chat')} />}
+      </main>
     </div>
   )
 }
@@ -1061,25 +1108,6 @@ function MyRequestsPanel({
 
   return (
     <div className="flex-1 flex flex-col">
-      <header className="h-16 border-b border-border flex items-center justify-between px-4 sm:px-6 shrink-0 bg-surface/60 backdrop-blur-sm">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
-            <Shield size={16} className="text-accent" />
-          </div>
-          <div>
-            <h1 className="text-sm font-semibold text-foreground font-heading">PDOS</h1>
-            <p className="text-[11px] text-muted">My Access Requests</p>
-          </div>
-        </div>
-        <button
-          onClick={onBack}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-muted hover:text-foreground bg-surface border border-border rounded-md hover:bg-surface-low transition-all cursor-pointer"
-        >
-          <MessageSquare size={13} />
-          Back to Chat
-        </button>
-      </header>
-
       <div className="flex-1 overflow-y-auto p-6">
         <div className="max-w-3xl mx-auto">
           <div className="mb-6">
