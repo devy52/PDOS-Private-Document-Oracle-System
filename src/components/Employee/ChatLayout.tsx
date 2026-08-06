@@ -13,13 +13,8 @@ import {
   Search,
   X,
   Check,
-  Calendar,
-  KeyRound,
-  AtSign,
-  BadgeCheck,
   Inbox,
   ClipboardList,
-  Plus,
 } from 'lucide-react'
 import type { ClearanceTier } from '../../lib/types'
 import { CLEARANCE_LABELS, CLEARANCE_SHORT_LABELS, STATUS_LABELS } from '../../lib/constants'
@@ -1047,7 +1042,7 @@ export default function ChatLayout({ user }: Props) {
         )}
 
         {/* === MY REQUESTS TAB === */}
-        {activeTab === 'requests' && <MyRequestsPanel user={user} onBack={() => setActiveTab('chat')} />}
+        {activeTab === 'requests' && <MyRequestsPanel user={user} />}
       </main>
     </div>
   )
@@ -1067,10 +1062,8 @@ interface MyRequestItem {
 
 function MyRequestsPanel({
   user,
-  onBack,
 }: {
   user: Props['user']
-  onBack: () => void
 }) {
   const [requests, setRequests] = useState<MyRequestItem[]>([])
   const [loading, setLoading] = useState(true)
