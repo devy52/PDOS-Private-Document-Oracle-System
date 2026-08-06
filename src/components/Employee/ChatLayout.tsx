@@ -16,9 +16,8 @@ import {
   Inbox,
   ClipboardList,
 } from 'lucide-react'
-import type { ClearanceTier } from '../../lib/types'
+import type { ClearanceTier, UserRole } from '../../lib/types'
 import { CLEARANCE_LABELS, CLEARANCE_SHORT_LABELS, STATUS_LABELS } from '../../lib/constants'
-import ClearanceBadge from '../shared/ClearanceBadge'
 import ProfilePage from '../shared/ProfilePage'
 import { Toaster, toast } from 'react-hot-toast'
 
@@ -48,7 +47,7 @@ interface Props {
     id: string
     email?: string
     name: string
-    role: string
+    role: UserRole
     clearance_tier: ClearanceTier
     employee_id: string
     created_at: string
@@ -80,25 +79,6 @@ function formatTime(d: Date) {
 
 function formatDate(d: string) {
   return new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
-}
-
-function getInitials(name: string) {
-  return name
-    .split(' ')
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase()
-}
-
-function createWelcomeMessage(user: Props['user']): ChatMessage {
-  return {
-    id: 'welcome',
-    role: 'assistant',
-    content: `Welcome, ${user.name}. I'm PDOS, your document search assistant. Ask me anything about our company documents, and I'll find the relevant information for you.\n\nYour current clearance: **${CLEARANCE_LABELS[user.clearance_tier]} (${CLEARANCE_SHORT_LABELS[user.clearance_tier]})**`,
-    timestamp: new Date(),
-    type: 'answer',
-  }
 }
 
 const CLEARANCE_ORDER: Record<string, number> = {
@@ -146,7 +126,6 @@ export default function ChatLayout({ user }: Props) {
   const [showNotifications, setShowNotifications] = useState(false)
   const notifRef = useRef<HTMLDivElement>(null)
 
-  const initials = getInitials(user.name)
 
   // ================================================================
   // 1. INITIALIZE CHAT SESSION & LOAD HISTORY
@@ -310,7 +289,7 @@ export default function ChatLayout({ user }: Props) {
               id: notif.id,
               title: notif.title,
               message: notif.message,
-              type: notif.type,
+              type: notif.type as 'access_approved' | 'access_denied',
               read: notif.read,
               created_at: notif.created_at,
             },
@@ -337,7 +316,7 @@ export default function ChatLayout({ user }: Props) {
       .order('created_at', { ascending: false })
       .limit(20)
 
-    setNotifications(data || [])
+    setNotifications((data || []) as Notification[])
   }
 
   const unreadCount = notifications.filter((n) => !n.read).length
@@ -598,10 +577,6 @@ export default function ChatLayout({ user }: Props) {
     }
     setMessages((prev) => [...prev, assistantMsg])
     saveMessage(assistantMsg)
-  }
-
-  const handleNewChat = () => {
-    setMessages([createWelcomeMessage(user)])
   }
 
   const handleSignOut = async () => {
