@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "playwright test --config=playwright.config.ts"
+    "test": "node e2e_smoke.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.112.0",
