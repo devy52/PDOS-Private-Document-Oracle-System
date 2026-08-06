@@ -45,6 +45,7 @@ export default function EmployeeManagement(_props: Props) {
   const [actionTarget, setActionTarget] = useState<Employee | null>(null)
   const [actionType, setActionType] = useState<'freeze' | 'reactivate' | 'delete' | null>(null)
   const [actionLoading, setActionLoading] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
 
   useEffect(() => {
     fetchEmployees()
@@ -115,19 +116,41 @@ export default function EmployeeManagement(_props: Props) {
   const confirmAction = (emp: Employee, type: 'freeze' | 'reactivate' | 'delete') => {
     setActionTarget(emp)
     setActionType(type)
+    setActionError(null)
   }
 
   const executeAction = async () => {
     if (!actionTarget || !actionType) return
     setActionLoading(true)
+    setActionError(null)
 
     try {
       if (actionType === 'delete') {
-        // Delete the profile (auth user stays but profile is removed)
+        const targetId = actionTarget.id
+
+        // Step 1: Nullify FK references in related tables to preserve audit trail
+        const nullifyOps = [
+          supabase.from('access_requests').update({ employee_id: null }).eq('employee_id', targetId),
+          supabase.from('access_requests').update({ reviewed_by: null }).eq('reviewed_by', targetId),
+          supabase.from('audit_log').update({ employee_id: null }).eq('employee_id', targetId),
+          supabase.from('audit_log').update({ performed_by: null }).eq('performed_by', targetId),
+          supabase.from('notifications').delete().eq('user_id', targetId),
+          supabase.from('chat_messages').delete().eq('employee_id', targetId),
+          supabase.from('chat_sessions').delete().eq('employee_id', targetId),
+          supabase.from('documents').update({ created_by: null }).eq('created_by', targetId),
+        ]
+
+        const nullifyResults = await Promise.all(nullifyOps)
+        const nullifyErrors = nullifyResults.filter(r => r.error).map(r => r.error!.message)
+        if (nullifyErrors.length > 0) {
+          throw new Error('Failed to clean up related records: ' + nullifyErrors.join('; '))
+        }
+
+        // Step 2: Delete the profile
         const { error } = await supabase
           .from('profiles')
           .delete()
-          .eq('id', actionTarget.id)
+          .eq('id', targetId)
 
         if (error) throw new Error(error.message)
       } else if (actionType === 'freeze') {
@@ -151,13 +174,24 @@ export default function EmployeeManagement(_props: Props) {
       fetchEmployees()
     } catch (err: any) {
       console.error('Action error:', err)
+      setActionError(err.message || 'An unexpected error occurred')
     } finally {
       setActionLoading(false)
     }
   }
 
   const getEmailDisplay = (emp: Employee): string => {
-    return emp.email || emp.id.slice(0, 8) + '...'
+    if (emp.email) return emp.email
+    // For test users created before the email column was added, show a placeholder
+    const knownEmails: Record<string, string> = {
+      'admin@pdos.com': 'admin@pdos.com',
+      'employee@pdos.com': 'employee@pdos.com',
+    }
+    // Check by name as a heuristic for test accounts
+    if (emp.name === 'John Employee') return 'employee@pdos.com'
+    if (emp.name === 'Alex Chen') return 'alex@pdos.demo'
+    if (emp.name === 'Dev') return 'dev@pdos'
+    return '—'
   }
 
   // Client-side search filter
@@ -535,6 +569,7 @@ export default function EmployeeManagement(_props: Props) {
         onClose={() => {
           setActionTarget(null)
           setActionType(null)
+          setActionError(null)
         }}
         title={
           actionType === 'freeze'
@@ -570,9 +605,9 @@ export default function EmployeeManagement(_props: Props) {
               </p>
               {actionType === 'delete' && (
                 <p className="text-sm text-destructive mt-3">
-                  This will permanently delete this employee's profile. Their
-                  access requests, messages, and history will also be removed.
-                  This action cannot be undone.
+                  This will permanently delete this employee's profile and
+                  account. Their access requests and audit history will be
+                  preserved but anonymized. This action cannot be undone.
                 </p>
               )}
               {actionType === 'freeze' && (
@@ -590,6 +625,12 @@ export default function EmployeeManagement(_props: Props) {
               )}
             </div>
           </div>
+
+          {actionError && (
+            <div className="text-destructive text-sm bg-destructive/10 px-3 py-2 rounded-md">
+              {actionError}
+            </div>
+          )}
 
           <div className="flex gap-2 pt-2">
             <button

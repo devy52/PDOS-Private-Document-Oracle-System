@@ -52,6 +52,7 @@ interface Props {
     employee_id: string
     created_at: string
   }
+  inline?: boolean
 }
 
 interface DocOption {
@@ -107,7 +108,7 @@ function buildSidebarTabs(userRole: UserRole, clearanceTier: ClearanceTier): { k
   return tabs
 }
 
-export default function ChatLayout({ user }: Props) {
+export default function ChatLayout({ user, inline }: Props) {
   // ---- Tab state ----
   const [activeTab, setActiveTab] = useState<EmployeeTab>('chat')
 
@@ -611,6 +612,258 @@ export default function ChatLayout({ user }: Props) {
       docSearchRef.current.focus()
     }
   }, [showDocDropdown])
+  // ================================================================
+  // RENDER
+  // ================================================================
+
+  // Inline mode: just the chat panel (no sidebar, no tabs, no profile/requests)
+  if (inline) {
+    return (
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <Toaster
+          position="top-right"
+          toastOptions={{
+            style: {
+              background: '#1A1D27',
+              color: '#E8EDF2',
+              border: '1px solid #2D3042',
+              borderRadius: '8px',
+              fontSize: '13px',
+            },
+          }}
+        />
+        {/* ── Document Filter Bar ── */}
+        <div className="shrink-0 px-4 sm:px-6 pt-4 pb-0">
+          <div className="relative">
+            <button
+              onClick={() => setShowDocDropdown(!showDocDropdown)}
+              className="w-full flex items-center gap-2 px-3 py-1.5 bg-surface border border-border rounded-lg text-xs text-muted hover:text-foreground hover:border-secondary/40 transition-all cursor-pointer"
+            >
+              <MessageSquare size={13} />
+              <span className="flex-1 text-left truncate">
+                {selectedDoc
+                  ? `Filtered: ${selectedDoc.project_name}`
+                  : 'All documents (matching your clearance)'}
+              </span>
+              <ChevronDown size={12} className={`transition-transform ${showDocDropdown ? 'rotate-180' : ''}`} />
+            </button>
+
+            {showDocDropdown && (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setShowDocDropdown(false)} />
+                <div className="absolute top-full left-0 right-0 mt-1 bg-surface border border-border rounded-lg shadow-lg z-20 animate-fade-in max-h-64 flex flex-col">
+                  <div className="relative p-2 border-b border-border">
+                    <Search size={13} className="absolute left-4 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
+                    <input
+                      ref={docSearchRef}
+                      type="text"
+                      value={docSearch}
+                      onChange={(e) => setDocSearch(e.target.value)}
+                      placeholder="Search documents…"
+                      className="w-full bg-background border border-border rounded-md pl-7 pr-2 py-1.5 text-xs text-foreground placeholder:text-muted/60 outline-none focus:border-secondary/60 transition-all"
+                    />
+                  </div>
+                  <div className="overflow-y-auto flex-1">
+                    <button
+                      onClick={() => {
+                        setSelectedDoc(null)
+                        setShowDocDropdown(false)
+                        setDocSearch('')
+                      }}
+                      className={`w-full text-left px-3 py-2 text-xs transition-colors cursor-pointer ${
+                        !selectedDoc
+                          ? 'text-foreground bg-surface-low'
+                          : 'text-muted hover:text-foreground hover:bg-surface-low'
+                      }`}
+                    >
+                      <span className="font-medium">All Documents</span>
+                      <span className="text-muted/60 ml-1">({documents.length} available)</span>
+                    </button>
+                    {filteredDocs.length === 0 ? (
+                      <div className="px-3 py-4 text-center text-xs text-muted">
+                        No documents found
+                      </div>
+                    ) : (
+                      filteredDocs.map((doc) => (
+                        <button
+                          key={doc.id}
+                          onClick={() => {
+                            setSelectedDoc(doc)
+                            setShowDocDropdown(false)
+                            setDocSearch('')
+                          }}
+                          className={`w-full text-left px-3 py-2 text-xs transition-colors cursor-pointer ${
+                            selectedDoc?.id === doc.id
+                              ? 'text-foreground bg-surface-low'
+                              : 'text-muted hover:text-foreground hover:bg-surface-low'
+                          }`}
+                        >
+                          <span className="font-medium">{doc.project_name}</span>
+                          <span className={`ml-2 ${CLEARANCE_LABELS[doc.clearance_tier] ? 'text-warning/60' : ''}`}>
+                            ({CLEARANCE_SHORT_LABELS[doc.clearance_tier]})
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* ── Chat Card ── */}
+        <div className="flex-1 flex flex-col p-4 sm:p-6 overflow-hidden">
+          <div className="flex-1 flex flex-col bg-surface border border-border rounded-lg overflow-hidden relative">
+            {/* Messages */}
+            <div
+              ref={messagesContainerRef}
+              onScroll={handleScroll}
+              className="flex-1 overflow-y-auto px-4 py-5"
+            >
+              <div className="max-w-3xl mx-auto space-y-5">
+                {messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`flex ${
+                      msg.role === 'user' ? 'justify-end' : 'justify-start'
+                    } animate-fade-in`}
+                  >
+                    {msg.role === 'assistant' && (
+                      <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shrink-0 mt-0.5 mr-2.5">
+                        <Shield size={15} className="text-accent" />
+                      </div>
+                    )}
+
+                    <div
+                      className={`max-w-[78%] sm:max-w-[70%] ${
+                        msg.role === 'user'
+                          ? 'bg-secondary/15 border border-secondary/25 rounded-xl rounded-br-sm px-4 py-2.5'
+                          : msg.type === 'blocked'
+                          ? 'bg-warning/10 border border-warning/30 rounded-xl px-4 py-3'
+                          : msg.type === 'approved_notification'
+                          ? msg.variant === 'denied'
+                            ? 'bg-destructive/10 border border-destructive/30 rounded-xl px-4 py-3'
+                            : 'bg-accent/10 border border-accent/30 rounded-xl px-4 py-3'
+                          : 'bg-surface-low border border-border rounded-xl rounded-bl-sm px-4 py-2.5'
+                      }`}
+                    >
+                      <div className="text-sm text-foreground whitespace-pre-wrap leading-relaxed">
+                        {renderInlineMarkdown(msg.content)}
+                      </div>
+
+                      {msg.type === 'blocked' && msg.documentId && (
+                        <div className="mt-3 pt-3 border-t border-warning/20">
+                          <div className="flex items-center gap-2 text-xs text-warning mb-2">
+                            <Lock size={12} />
+                            <span>
+                              Requires{' '}
+                              {CLEARANCE_LABELS[msg.requiredClearance || 'executive']} ({CLEARANCE_SHORT_LABELS[msg.requiredClearance || 'executive']}){' '}
+                              clearance
+                            </span>
+                          </div>
+                          <button
+                            onClick={() => handleRequestAccess(msg.documentId!, msg.documentName || 'this document')}
+                            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-warning bg-warning/10 hover:bg-warning/20 rounded-md transition-all cursor-pointer"
+                          >
+                            Request Access
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {msg.id !== 'welcome' && (
+                      <p
+                        className={`text-[10px] text-muted/50 mt-1 ${
+                          msg.role === 'user' ? 'text-right mr-1' : 'ml-1'
+                        }`}
+                      >
+                        {formatTime(msg.timestamp)}
+                      </p>
+                    )}
+                  </div>
+                ))}
+
+                {loading && (
+                  <div className="flex justify-start animate-fade-in">
+                    <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shrink-0 mr-2.5">
+                      <Shield size={15} className="text-accent" />
+                    </div>
+                    <div className="bg-surface-low border border-border rounded-xl px-4 py-3">
+                      <div className="flex items-center gap-2" role="status" aria-live="polite">
+                        <div className="flex gap-1">
+                          <span className="typing-dot" />
+                          <span className="typing-dot" />
+                          <span className="typing-dot" />
+                        </div>
+                        <span className="text-xs text-muted">Searching documents</span>
+                        <span className="sr-only">PDOS is searching your documents</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div ref={messagesEndRef} />
+              </div>
+            </div>
+
+            {/* Scroll-to buttons (floating on right side) */}
+            {showScrollButtons && messages.length > 2 && (
+              <div className="absolute right-4 top-4 flex flex-col gap-1 z-10">
+                <button
+                  onClick={scrollToFirst}
+                  className="w-8 h-8 flex items-center justify-center bg-surface border border-border rounded-md text-muted hover:text-foreground hover:bg-surface-low shadow-md transition-all active:scale-95 cursor-pointer"
+                  title="Go to first message"
+                  aria-label="Scroll to first message"
+                >
+                  <ChevronUp size={14} />
+                </button>
+                <button
+                  onClick={scrollToLast}
+                  className="w-8 h-8 flex items-center justify-center bg-surface border border-border rounded-md text-muted hover:text-foreground hover:bg-surface-low shadow-md transition-all active:scale-95 cursor-pointer"
+                  title="Go to latest message"
+                  aria-label="Scroll to latest message"
+                >
+                  <ChevronDown size={14} />
+                </button>
+              </div>
+            )}
+
+            {/* Input bar */}
+            <div className="shrink-0 border-t border-border p-4">
+              <div className="max-w-3xl mx-auto space-y-2">
+                <div className="flex items-end gap-2">
+                  <textarea
+                    ref={inputRef}
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={handleKeyDown}
+                    placeholder="Ask a question about company documents…"
+                    className="flex-1 resize-none min-h-[44px] max-h-[120px] bg-background border border-border rounded-lg px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted/60 outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/20 transition-all"
+                    rows={1}
+                    disabled={loading}
+                  />
+                  <button
+                    onClick={handleSend}
+                    disabled={!input.trim() || loading}
+                    className="h-[44px] w-[44px] flex items-center justify-center rounded-lg bg-accent text-background hover:bg-accent/90 active:scale-95 disabled:opacity-40 disabled:active:scale-100 transition-all cursor-pointer"
+                    aria-label="Send message"
+                  >
+                    <Send size={16} />
+                  </button>
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-muted/60">
+                  <span>Enter to send · Shift+Enter for new line</span>
+                  <span>{selectedDoc ? `Filtered: ${selectedDoc.project_name}` : 'All documents · filtered by clearance'}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="flex h-screen bg-background">
       <Toaster

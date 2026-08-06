@@ -28,6 +28,7 @@ export default function LoginPage({ loginError }: Props) {
       return
     }
 
+    setLoading(false)
     // Auth state change listener in App.tsx will handle redirect
   }
 

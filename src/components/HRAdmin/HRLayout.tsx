@@ -176,7 +176,7 @@ function ProfileSection({ user }: { user: HRLayoutProps['user'] }) {
 }
 
 function ChatSection({ user }: { user: HRLayoutProps['user'] }) {
-  return <ChatLayout user={user} />
+  return <ChatLayout user={user} inline />
 }
 
 function EmployeeManagementSection({ adminId }: { adminId: string }) {
