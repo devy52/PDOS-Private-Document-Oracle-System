@@ -130,14 +130,14 @@ export default function EmployeeManagement(_props: Props) {
 
         // Step 1: Nullify FK references in related tables to preserve audit trail
         const nullifyOps = [
-          supabase.from('access_requests').update({ employee_id: null }).eq('employee_id', targetId),
-          supabase.from('access_requests').update({ reviewed_by: null }).eq('reviewed_by', targetId),
-          supabase.from('audit_log').update({ employee_id: null }).eq('employee_id', targetId),
-          supabase.from('audit_log').update({ performed_by: null }).eq('performed_by', targetId),
+          supabase.from('access_requests').update({ employee_id: null as unknown as undefined }).eq('employee_id', targetId),
+          supabase.from('access_requests').update({ reviewed_by: null as unknown as undefined }).eq('reviewed_by', targetId),
+          supabase.from('audit_log').update({ employee_id: null as unknown as undefined }).eq('employee_id', targetId),
+          supabase.from('audit_log').update({ performed_by: null as unknown as undefined }).eq('performed_by', targetId),
           supabase.from('notifications').delete().eq('user_id', targetId),
           supabase.from('chat_messages').delete().eq('employee_id', targetId),
           supabase.from('chat_sessions').delete().eq('employee_id', targetId),
-          supabase.from('documents').update({ created_by: null }).eq('created_by', targetId),
+          supabase.from('documents').update({ created_by: null as unknown as undefined }).eq('created_by', targetId),
         ]
 
         const nullifyResults = await Promise.all(nullifyOps)
@@ -183,10 +183,6 @@ export default function EmployeeManagement(_props: Props) {
   const getEmailDisplay = (emp: Employee): string => {
     if (emp.email) return emp.email
     // For test users created before the email column was added, show a placeholder
-    const knownEmails: Record<string, string> = {
-      'admin@pdos.com': 'admin@pdos.com',
-      'employee@pdos.com': 'employee@pdos.com',
-    }
     // Check by name as a heuristic for test accounts
     if (emp.name === 'John Employee') return 'employee@pdos.com'
     if (emp.name === 'Alex Chen') return 'alex@pdos.demo'
