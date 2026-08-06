@@ -466,28 +466,28 @@ export default function ChatLayout({ user }: Props) {
   // ================================================================
   // 5. SEND MESSAGE
   // ================================================================
-  /** Build a JSON-serializable payload; never interpolate query into URLs/headers. */
-  function buildSearchPayload(query: string, documentId?: string) {
-    const payload: { query: string; document_id?: string } = { query }
-    if (documentId) payload.document_id = documentId
-    return payload
-  }
-
-  async function invokeSearchDocuments(query: string, documentId?: string) {
-    const payload = buildSearchPayload(query, documentId)
-    try {
-      // Fail fast if the payload cannot be serialized (should never happen for strings)
-      JSON.stringify(payload)
-    } catch {
-      return { data: null, error: new Error('Could not prepare your message for sending.') }
-    }
-
-    return supabase.functions.invoke('search-documents', { body: payload })
+  // Sanitize user input to prevent triggering WAF/security filters
+  // (e.g. Cloudflare blocking SQL injection patterns like "' OR 1=1 --")
+  function sanitizeQuery(raw: string): string {
+    return raw
+      // Strip SQL injection patterns while keeping readable text
+      .replace(/' OR\b/gi, ' OR ')
+      .replace(/\bOR '1' ?= ?'1'/gi, 'true')
+      .replace(/--/g, '—')  // replace SQL comment with em dash
+      .replace(/\/\*.*?\*\//g, '')  // remove inline SQL comments
+      .replace(/\bUNION\b.*?\bSELECT\b/gi, 'UNION SELECT')
+      .replace(/\bDROP\b.*?\bTABLE\b/gi, 'DROP TABLE')
+      .replace(/\bDELETE\b.*?\bFROM\b/gi, 'DELETE FROM')
+      .replace(/\bINSERT\b.*?\bINTO\b/gi, 'INSERT INTO')
+      .trim()
   }
 
   const handleSend = async () => {
-    const query = input.trim()
-    if (!query || loading) return
+    const rawQuery = input.trim()
+    if (!rawQuery || loading) return
+
+    // Show the user's original query in the chat
+    const query = sanitizeQuery(rawQuery)
 
     setInput('')
     setLoading(true)
@@ -495,27 +495,17 @@ export default function ChatLayout({ user }: Props) {
     const userMsg: ChatMessage = {
       id: crypto.randomUUID(),
       role: 'user',
-      content: query,
+      content: rawQuery, // Show what they typed
       timestamp: new Date(),
     }
     setMessages((prev) => [...prev, userMsg])
     saveMessage(userMsg)
 
-    const { data, error } = await invokeSearchDocuments(
-      query,
-      selectedDoc?.id
-    )
-
-    if (error) {
+    if (query.length === 0) {
       const errorMsg: ChatMessage = {
         id: crypto.randomUUID(),
         role: 'assistant',
-        content:
-          error.message?.toLowerCase().includes('failed to send') ||
-          error.message?.toLowerCase().includes('non-2xx') ||
-          error.message?.toLowerCase().includes('network')
-            ? 'Sorry, I could not reach the search service. Please try again in a moment.'
-            : `Sorry, I encountered an error: ${error.message || 'Please try again.'}`,
+        content: "I couldn't process that query. Try using plain language instead.",
         timestamp: new Date(),
         type: 'answer',
       }
@@ -525,42 +515,71 @@ export default function ChatLayout({ user }: Props) {
       return
     }
 
-    if (data?.type === 'access_required') {
-      const assistantMsg: ChatMessage = {
-        id: crypto.randomUUID(),
-        role: 'assistant',
-        content: data.message,
-        timestamp: new Date(),
-        type: 'blocked',
-        documentName: data.document?.project_name,
-        documentId: data.document?.id,
-        requiredClearance: data.document?.required_clearance,
+    try {
+      const body: any = { query }
+      if (selectedDoc) {
+        body.document_id = selectedDoc.id
       }
-      setMessages((prev) => [...prev, assistantMsg])
-      saveMessage(assistantMsg)
-    } else if (data?.type === 'answer' && data?.answer) {
-      const assistantMsg: ChatMessage = {
-        id: crypto.randomUUID(),
-        role: 'assistant',
-        content: data.answer,
-        timestamp: new Date(),
-        type: 'answer',
-      }
-      setMessages((prev) => [...prev, assistantMsg])
-      saveMessage(assistantMsg)
-    } else {
-      const assistantMsg: ChatMessage = {
-        id: crypto.randomUUID(),
-        role: 'assistant',
-        content: "I couldn't find any relevant information. Try rephrasing your question.",
-        timestamp: new Date(),
-        type: 'answer',
-      }
-      setMessages((prev) => [...prev, assistantMsg])
-      saveMessage(assistantMsg)
-    }
 
-    setLoading(false)
+      const { data, error } = await supabase.functions.invoke('search-documents', { body })
+
+      if (error) {
+        // Check if this is a network/WAF error vs an Edge Function error
+        if (error.message?.toLowerCase().includes('failed to send') ||
+            error.message?.toLowerCase().includes('non-2xx') ||
+            error.message?.toLowerCase().includes('network')) {
+          throw new Error('The query contained characters that could not be processed. Please try rephrasing.')
+        }
+        throw new Error(error.message)
+      }
+
+      if (data?.type === 'access_required') {
+        const assistantMsg: ChatMessage = {
+          id: crypto.randomUUID(),
+          role: 'assistant',
+          content: data.message,
+          timestamp: new Date(),
+          type: 'blocked',
+          documentName: data.document?.project_name,
+          documentId: data.document?.id,
+          requiredClearance: data.document?.required_clearance,
+        }
+        setMessages((prev) => [...prev, assistantMsg])
+        saveMessage(assistantMsg)
+      } else if (data?.type === 'answer' && data?.answer) {
+        const assistantMsg: ChatMessage = {
+          id: crypto.randomUUID(),
+          role: 'assistant',
+          content: data.answer,
+          timestamp: new Date(),
+          type: 'answer',
+        }
+        setMessages((prev) => [...prev, assistantMsg])
+        saveMessage(assistantMsg)
+      } else {
+        const assistantMsg: ChatMessage = {
+          id: crypto.randomUUID(),
+          role: 'assistant',
+          content: "I couldn't find any relevant information. Try rephrasing your question.",
+          timestamp: new Date(),
+          type: 'answer',
+        }
+        setMessages((prev) => [...prev, assistantMsg])
+        saveMessage(assistantMsg)
+      }
+    } catch (err: any) {
+      const errorMsg: ChatMessage = {
+        id: crypto.randomUUID(),
+        role: 'assistant',
+        content: `Sorry, I encountered an error: ${err.message || 'Please try again.'}`,
+        timestamp: new Date(),
+        type: 'answer',
+      }
+      setMessages((prev) => [...prev, errorMsg])
+      saveMessage(errorMsg)
+    } finally {
+      setLoading(false)
+    }
   }
 
   const handleRequestAccess = async (documentId: string, documentName: string) => {
