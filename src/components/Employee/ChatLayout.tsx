@@ -92,11 +92,20 @@ type EmployeeTab = 'chat' | 'profile' | 'requests'
 // --------------------------------------------------------------------------
 // Sidebar navigation config
 // --------------------------------------------------------------------------
-const SIDEBAR_TABS: { key: EmployeeTab; label: string; icon: React.ElementType }[] = [
-  { key: 'chat', label: 'Chat', icon: MessageSquare },
-  { key: 'requests', label: 'My Requests', icon: ClipboardList },
-  { key: 'profile', label: 'Profile', icon: User },
-]
+function buildSidebarTabs(userRole: UserRole, clearanceTier: ClearanceTier): { key: EmployeeTab; label: string; icon: React.ElementType }[] {
+  const tabs: { key: EmployeeTab; label: string; icon: React.ElementType }[] = [
+    { key: 'chat', label: 'Chat', icon: MessageSquare },
+  ]
+
+  // Admin / L2 users have full clearance — no need for access requests
+  if (userRole !== 'hr_admin' && clearanceTier !== 'executive') {
+    tabs.push({ key: 'requests', label: 'My Requests', icon: ClipboardList })
+  }
+
+  tabs.push({ key: 'profile', label: 'Profile', icon: User })
+
+  return tabs
+}
 
 export default function ChatLayout({ user }: Props) {
   // ---- Tab state ----
@@ -638,7 +647,7 @@ export default function ChatLayout({ user }: Props) {
 
         {/* Navigation */}
         <nav className="flex-1 py-3 space-y-0.5 px-2">
-          {SIDEBAR_TABS.map((tab) => {
+          {buildSidebarTabs(user.role, user.clearance_tier).map((tab) => {
             const Icon = tab.icon
             const isActive = activeTab === tab.key
             return (

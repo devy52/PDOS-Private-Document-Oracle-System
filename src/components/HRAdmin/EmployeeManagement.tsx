@@ -16,10 +16,7 @@ import { CLEARANCE_LABELS, CLEARANCE_SHORT_LABELS } from '../../lib/constants'
 import ClearanceBadge from '../shared/ClearanceBadge'
 import type { Employee, ClearanceTier, UserRole } from '../../lib/types'
 
-const DEMO_EMAILS: Record<string, string> = {
-  'Priya Sharma': 'admin@pdos.demo',
-  'Alex Chen': 'alex@pdos.demo',
-}
+
 
 type SearchField = 'name' | 'employee_id'
 
@@ -160,8 +157,7 @@ export default function EmployeeManagement(_props: Props) {
   }
 
   const getEmailDisplay = (emp: Employee): string => {
-    if (emp.name in DEMO_EMAILS) return DEMO_EMAILS[emp.name]
-    return emp.id.slice(0, 8) + '...'
+    return emp.email || emp.id.slice(0, 8) + '...'
   }
 
   // Client-side search filter

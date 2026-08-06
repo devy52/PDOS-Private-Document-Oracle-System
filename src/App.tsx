@@ -14,19 +14,21 @@ interface Profile {
   employee_id: string
   created_at: string
   is_active: boolean | null
+  email?: string | null
 }
 
 export default function App() {
   const [authUser, setAuthUser] = useState<User | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [loading, setLoading] = useState(true)
+  const [loginError, setLoginError] = useState<string | null>(null)
 
   useEffect(() => {
     // Check current session
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user) {
         setAuthUser(session.user)
-        fetchProfile(session.user.id)
+        fetchProfile(session.user.id, session.user.email)
       } else {
         setLoading(false)
       }
@@ -38,7 +40,8 @@ export default function App() {
     } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session?.user) {
         setAuthUser(session.user)
-        fetchProfile(session.user.id)
+        setLoginError(null)
+        fetchProfile(session.user.id, session.user.email)
       } else {
         setAuthUser(null)
         setProfile(null)
@@ -49,7 +52,7 @@ export default function App() {
     return () => subscription.unsubscribe()
   }, [])
 
-  const fetchProfile = async (userId: string) => {
+  const fetchProfile = async (userId: string, userEmail?: string) => {
     const { data, error } = await supabase
       .from('profiles')
       .select('*')
@@ -65,11 +68,21 @@ export default function App() {
 
     const profile = data as Profile
 
-    // Block frozen accounts
+    // Block frozen accounts with a clear error
     if (profile.is_active === false) {
       await supabase.auth.signOut()
+      setLoginError('Your account has been deactivated / frozen. Please contact HR to reactivate your account.')
       setLoading(false)
       return
+    }
+
+    // Sync email to profiles table if missing
+    if (userEmail && !profile.email) {
+      await supabase
+        .from('profiles')
+        .update({ email: userEmail } as any)
+        .eq('id', userId)
+      profile.email = userEmail
     }
 
     setProfile(profile)
@@ -88,7 +101,7 @@ export default function App() {
   }
 
   if (!authUser || !profile) {
-    return <LoginPage />
+    return <LoginPage loginError={loginError} />
   }
 
   if (profile.role === 'hr_admin') {
