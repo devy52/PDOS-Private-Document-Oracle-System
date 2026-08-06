@@ -3,6 +3,7 @@ import type { Tables } from './database.types'
 export interface Employee extends Tables<'profiles'> {
   clearance_tier: ClearanceTier
   role: UserRole
+  is_active: boolean | null
 }
 export interface Document extends Tables<'documents'> {}
 export interface AccessRequest extends Tables<'access_requests'> {

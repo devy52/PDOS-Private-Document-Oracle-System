@@ -13,6 +13,7 @@ interface Profile {
   clearance_tier: ClearanceTier
   employee_id: string
   created_at: string
+  is_active: boolean | null
 }
 
 export default function App() {
@@ -62,7 +63,16 @@ export default function App() {
       return
     }
 
-    setProfile(data as Profile)
+    const profile = data as Profile
+
+    // Block frozen accounts
+    if (profile.is_active === false) {
+      await supabase.auth.signOut()
+      setLoading(false)
+      return
+    }
+
+    setProfile(profile)
     setLoading(false)
   }
 

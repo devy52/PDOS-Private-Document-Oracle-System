@@ -1,10 +1,20 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabase'
 import Modal from '../shared/Modal'
-import { Users, Plus, Key, Shield, Search, ChevronDown } from 'lucide-react'
+import {
+  Users,
+  Plus,
+  Key,
+  Shield,
+  Search,
+  ChevronDown,
+  AlertTriangle,
+  UserX,
+  UserCheck,
+} from 'lucide-react'
 import { CLEARANCE_LABELS, CLEARANCE_SHORT_LABELS } from '../../lib/constants'
 import ClearanceBadge from '../shared/ClearanceBadge'
-import type { Employee, ClearanceTier } from '../../lib/types'
+import type { Employee, ClearanceTier, UserRole } from '../../lib/types'
 
 const DEMO_EMAILS: Record<string, string> = {
   'Priya Sharma': 'admin@pdos.demo',
@@ -29,9 +39,15 @@ export default function EmployeeManagement(_props: Props) {
     name: '',
     email: '',
     clearance_tier: 'all_staff' as ClearanceTier,
+    role: 'employee' as UserRole,
   })
   const [createLoading, setCreateLoading] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
+
+  // Freeze / Delete / Reactivate state
+  const [actionTarget, setActionTarget] = useState<Employee | null>(null)
+  const [actionType, setActionType] = useState<'freeze' | 'reactivate' | 'delete' | null>(null)
+  const [actionLoading, setActionLoading] = useState(false)
 
   useEffect(() => {
     fetchEmployees()
@@ -62,6 +78,7 @@ export default function EmployeeManagement(_props: Props) {
         name: form.name,
         email: form.email,
         clearance_tier: form.clearance_tier,
+        role: form.role,
       },
     })
 
@@ -75,7 +92,7 @@ export default function EmployeeManagement(_props: Props) {
       setTempPassword(data.temporary_password)
     }
 
-    setForm({ name: '', email: '', clearance_tier: 'all_staff' })
+    setForm({ name: '', email: '', clearance_tier: 'all_staff', role: 'employee' })
     setCreateLoading(false)
     fetchEmployees()
   }
@@ -96,12 +113,58 @@ export default function EmployeeManagement(_props: Props) {
     fetchEmployees()
   }
 
+  // ---- Freeze / Reactivate / Delete actions ----
+
+  const confirmAction = (emp: Employee, type: 'freeze' | 'reactivate' | 'delete') => {
+    setActionTarget(emp)
+    setActionType(type)
+  }
+
+  const executeAction = async () => {
+    if (!actionTarget || !actionType) return
+    setActionLoading(true)
+
+    try {
+      if (actionType === 'delete') {
+        // Delete the profile (auth user stays but profile is removed)
+        const { error } = await supabase
+          .from('profiles')
+          .delete()
+          .eq('id', actionTarget.id)
+
+        if (error) throw new Error(error.message)
+      } else if (actionType === 'freeze') {
+        const { error } = await supabase
+          .from('profiles')
+          .update({ is_active: false })
+          .eq('id', actionTarget.id)
+
+        if (error) throw new Error(error.message)
+      } else if (actionType === 'reactivate') {
+        const { error } = await supabase
+          .from('profiles')
+          .update({ is_active: true })
+          .eq('id', actionTarget.id)
+
+        if (error) throw new Error(error.message)
+      }
+
+      setActionTarget(null)
+      setActionType(null)
+      fetchEmployees()
+    } catch (err: any) {
+      console.error('Action error:', err)
+    } finally {
+      setActionLoading(false)
+    }
+  }
+
   const getEmailDisplay = (emp: Employee): string => {
     if (emp.name in DEMO_EMAILS) return DEMO_EMAILS[emp.name]
     return emp.id.slice(0, 8) + '...'
   }
 
-  // Client-side search filter with field selection
+  // Client-side search filter
   const query = searchQuery.toLowerCase().trim()
   const filteredEmployees = query
     ? employees.filter((emp) => {
@@ -125,7 +188,8 @@ export default function EmployeeManagement(_props: Props) {
           </h2>
           <p className="text-sm text-muted mt-1">
             {employees.length} employee{employees.length !== 1 ? 's' : ''}{' '}
-            registered{searchQuery.trim() && (
+            registered · {employees.filter((e) => e.is_active !== false).length} active
+            {searchQuery.trim() && (
               <span> · {filteredEmployees.length} shown</span>
             )}
           </p>
@@ -141,7 +205,6 @@ export default function EmployeeManagement(_props: Props) {
 
       {/* Search with field dropdown */}
       <div className="relative mb-4 flex items-center gap-0">
-        {/* Field selector */}
         <div className="relative">
           <button
             onClick={() => setShowSearchDropdown(!showSearchDropdown)}
@@ -227,67 +290,119 @@ export default function EmployeeManagement(_props: Props) {
                 <th className="text-left px-4 py-3 text-muted font-medium text-xs uppercase tracking-wider">
                   Clearance
                 </th>
+                <th className="text-left px-4 py-3 text-muted font-medium text-xs uppercase tracking-wider">
+                  Status
+                </th>
                 <th className="text-right px-4 py-3 text-muted font-medium text-xs uppercase tracking-wider">
                   Actions
                 </th>
               </tr>
             </thead>
             <tbody>
-              {filteredEmployees.map((emp, i) => (
-                <tr
-                  key={emp.id}
-                  className={`border-b border-border last:border-0 ${
-                    i % 2 === 1 ? 'bg-surface/50' : ''
-                  }`}
-                >
-                  <td className="px-4 py-3">
-                    <span className="text-xs font-mono text-muted">
-                      {emp.employee_id}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-foreground font-medium">
-                    <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-full bg-surface-low flex items-center justify-center">
-                        <Users size={13} className="text-muted" />
+              {filteredEmployees.map((emp, i) => {
+                const isFrozen = emp.is_active === false
+                return (
+                  <tr
+                    key={emp.id}
+                    className={`border-b border-border last:border-0 ${
+                      i % 2 === 1 ? 'bg-surface/50' : ''
+                    } ${isFrozen ? 'opacity-60' : ''}`}
+                  >
+                    <td className="px-4 py-3">
+                      <span className="text-xs font-mono text-muted">
+                        {emp.employee_id}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-foreground font-medium">
+                      <div className="flex items-center gap-2">
+                        <div className="w-7 h-7 rounded-full bg-surface-low flex items-center justify-center">
+                          <Users size={13} className="text-muted" />
+                        </div>
+                        {emp.name}
                       </div>
-                      {emp.name}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-muted">
-                    {getEmailDisplay(emp)}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="text-xs font-medium text-secondary uppercase">
-                      {emp.role === 'hr_admin' ? 'Admin' : 'Employee'}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    {emp.role === 'hr_admin' ? (
-                      <ClearanceBadge tier={emp.clearance_tier} />
-                    ) : (
-                      <select
-                        value={emp.clearance_tier}
-                        onChange={(e) =>
-                          handleClearanceChange(
-                            emp.id,
-                            e.target.value as ClearanceTier
-                          )
-                        }
-                        className="input text-xs py-1 px-2 max-w-[130px] cursor-pointer"
-                      >
-                        <option value="all_staff">{CLEARANCE_LABELS.all_staff} ({CLEARANCE_SHORT_LABELS.all_staff})</option>
-                        <option value="management">{CLEARANCE_LABELS.management} ({CLEARANCE_SHORT_LABELS.management})</option>
-                        <option value="executive">{CLEARANCE_LABELS.executive} ({CLEARANCE_SHORT_LABELS.executive})</option>
-                      </select>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    {emp.role !== 'hr_admin' && (
-                      <span className="text-xs text-muted">—</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                    <td className="px-4 py-3 text-muted">
+                      {getEmailDisplay(emp)}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={`text-xs font-medium uppercase ${
+                        emp.role === 'hr_admin' ? 'text-secondary' : 'text-muted'
+                      }`}>
+                        {emp.role === 'hr_admin' ? 'Admin' : 'Employee'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      {emp.role === 'hr_admin' ? (
+                        <ClearanceBadge tier={emp.clearance_tier} />
+                      ) : (
+                        <select
+                          value={emp.clearance_tier}
+                          onChange={(e) =>
+                            handleClearanceChange(
+                              emp.id,
+                              e.target.value as ClearanceTier
+                            )
+                          }
+                          disabled={isFrozen}
+                          className="input text-xs py-1 px-2 max-w-[130px] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          <option value="all_staff">{CLEARANCE_LABELS.all_staff} ({CLEARANCE_SHORT_LABELS.all_staff})</option>
+                          <option value="management">{CLEARANCE_LABELS.management} ({CLEARANCE_SHORT_LABELS.management})</option>
+                          <option value="executive">{CLEARANCE_LABELS.executive} ({CLEARANCE_SHORT_LABELS.executive})</option>
+                        </select>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {isFrozen ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-warning bg-warning/10 px-2 py-0.5 rounded-full">
+                          <UserX size={11} />
+                          Frozen
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-success bg-success/10 px-2 py-0.5 rounded-full">
+                          <UserCheck size={11} />
+                          Active
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      {emp.role === 'hr_admin' ? (
+                        <span className="text-xs text-muted">—</span>
+                      ) : (
+                        <div className="flex items-center justify-end gap-1.5">
+                          {isFrozen ? (
+                            <button
+                              onClick={() => confirmAction(emp, 'reactivate')}
+                              className="text-xs flex items-center gap-1 px-2.5 py-1.5 rounded-md text-success bg-success/10 hover:bg-success/20 transition-all cursor-pointer"
+                              title="Reactivate account"
+                            >
+                              <UserCheck size={12} />
+                              Reactivate
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => confirmAction(emp, 'freeze')}
+                              className="text-xs flex items-center gap-1 px-2.5 py-1.5 rounded-md text-warning bg-warning/10 hover:bg-warning/20 transition-all cursor-pointer"
+                              title="Freeze account"
+                            >
+                              <UserX size={12} />
+                              Freeze
+                            </button>
+                          )}
+                          <button
+                            onClick={() => confirmAction(emp, 'delete')}
+                            className="text-xs flex items-center gap-1 px-2.5 py-1.5 rounded-md text-destructive bg-destructive/10 hover:bg-destructive/20 transition-all cursor-pointer"
+                            title="Delete account"
+                          >
+                            <AlertTriangle size={12} />
+                            Delete
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
@@ -362,20 +477,37 @@ export default function EmployeeManagement(_props: Props) {
             </div>
             <div>
               <label className="block text-sm font-medium text-muted mb-1.5">
-                Clearance Tier
+                Role
               </label>
               <select
-                value={form.clearance_tier}
+                value={form.role}
                 onChange={(e) =>
-                  setForm({ ...form, clearance_tier: e.target.value as ClearanceTier })
+                  setForm({ ...form, role: e.target.value as UserRole })
                 }
                 className="input w-full cursor-pointer"
               >
-                <option value="all_staff">{CLEARANCE_LABELS.all_staff} ({CLEARANCE_SHORT_LABELS.all_staff})</option>
-                <option value="management">{CLEARANCE_LABELS.management} ({CLEARANCE_SHORT_LABELS.management})</option>
-                <option value="executive">{CLEARANCE_LABELS.executive} ({CLEARANCE_SHORT_LABELS.executive})</option>
+                <option value="employee">Employee</option>
+                <option value="hr_admin">Admin</option>
               </select>
             </div>
+            {form.role !== 'hr_admin' && (
+              <div>
+                <label className="block text-sm font-medium text-muted mb-1.5">
+                  Clearance Tier
+                </label>
+                <select
+                  value={form.clearance_tier}
+                  onChange={(e) =>
+                    setForm({ ...form, clearance_tier: e.target.value as ClearanceTier })
+                  }
+                  className="input w-full cursor-pointer"
+                >
+                  <option value="all_staff">{CLEARANCE_LABELS.all_staff} ({CLEARANCE_SHORT_LABELS.all_staff})</option>
+                  <option value="management">{CLEARANCE_LABELS.management} ({CLEARANCE_SHORT_LABELS.management})</option>
+                  <option value="executive">{CLEARANCE_LABELS.executive} ({CLEARANCE_SHORT_LABELS.executive})</option>
+                </select>
+              </div>
+            )}
 
             {createError && (
               <div className="text-destructive text-sm bg-destructive/10 px-3 py-2 rounded-md">
@@ -399,6 +531,103 @@ export default function EmployeeManagement(_props: Props) {
             </button>
           </form>
         )}
+      </Modal>
+
+      {/* Confirm Action Modal */}
+      <Modal
+        isOpen={!!actionTarget}
+        onClose={() => {
+          setActionTarget(null)
+          setActionType(null)
+        }}
+        title={
+          actionType === 'freeze'
+            ? 'Freeze Account?'
+            : actionType === 'reactivate'
+            ? 'Reactivate Account?'
+            : 'Delete Account?'
+        }
+      >
+        <div className="space-y-4">
+          <div className="flex items-start gap-3">
+            <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
+              actionType === 'delete'
+                ? 'bg-destructive/20 text-destructive'
+                : actionType === 'reactivate'
+                ? 'bg-success/20 text-success'
+                : 'bg-warning/20 text-warning'
+            }`}>
+              {actionType === 'delete' ? (
+                <AlertTriangle size={18} />
+              ) : actionType === 'reactivate' ? (
+                <UserCheck size={18} />
+              ) : (
+                <UserX size={18} />
+              )}
+            </div>
+            <div>
+              <p className="text-sm text-foreground font-medium">
+                {actionTarget?.name}
+              </p>
+              <p className="text-xs text-muted mt-1">
+                {actionTarget?.employee_id}
+              </p>
+              {actionType === 'delete' && (
+                <p className="text-sm text-destructive mt-3">
+                  This will permanently delete this employee's profile. Their
+                  access requests, messages, and history will also be removed.
+                  This action cannot be undone.
+                </p>
+              )}
+              {actionType === 'freeze' && (
+                <p className="text-sm text-warning mt-3">
+                  This will freeze the account. The employee won't be able to
+                  log in or access documents until the account is reactivated.
+                  All data is preserved.
+                </p>
+              )}
+              {actionType === 'reactivate' && (
+                <p className="text-sm text-success mt-3">
+                  This will reactivate the account. The employee will regain
+                  access to their previous sessions and documents.
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex gap-2 pt-2">
+            <button
+              onClick={() => {
+                setActionTarget(null)
+                setActionType(null)
+              }}
+              className="flex-1 px-4 py-2 text-sm text-muted hover:text-foreground bg-surface-low hover:bg-surface-low/80 rounded-lg transition-all cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={executeAction}
+              disabled={actionLoading}
+              className={`flex-1 px-4 py-2 text-sm font-medium text-background rounded-lg transition-all cursor-pointer disabled:opacity-50 ${
+                actionType === 'delete'
+                  ? 'bg-destructive hover:bg-destructive/90'
+                  : actionType === 'reactivate'
+                  ? 'bg-success hover:bg-success/90'
+                  : 'bg-warning hover:bg-warning/90'
+              }`}
+            >
+              {actionLoading ? (
+                <span className="inline-block w-4 h-4 border-2 border-background border-t-transparent rounded-full animate-spin mx-auto" />
+              ) : actionType === 'freeze' ? (
+                'Freeze Account'
+              ) : actionType === 'reactivate' ? (
+                'Reactivate Account'
+              ) : (
+                'Delete Account'
+              )}
+            </button>
+          </div>
+        </div>
       </Modal>
     </div>
   )
