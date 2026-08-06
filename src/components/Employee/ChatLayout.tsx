@@ -18,6 +18,7 @@ import {
   BadgeCheck,
   Inbox,
   ClipboardList,
+  Plus,
 } from 'lucide-react'
 import type { ClearanceTier } from '../../lib/types'
 import { CLEARANCE_LABELS, CLEARANCE_SHORT_LABELS, STATUS_LABELS } from '../../lib/constants'
@@ -94,6 +95,16 @@ function getInitials(name: string) {
     .toUpperCase()
 }
 
+function createWelcomeMessage(user: Props['user']): ChatMessage {
+  return {
+    id: 'welcome',
+    role: 'assistant',
+    content: `Welcome, ${user.name}. I'm PDOS, your document search assistant. Ask me anything about our company documents, and I'll find the relevant information for you.\n\nYour current clearance: **${CLEARANCE_LABELS[user.clearance_tier]} (${CLEARANCE_SHORT_LABELS[user.clearance_tier]})**`,
+    timestamp: new Date(),
+    type: 'answer',
+  }
+}
+
 const CLEARANCE_ORDER: Record<string, number> = {
   all_staff: 0,
   management: 1,
@@ -113,6 +124,7 @@ export default function ChatLayout({ user }: Props) {
   const [loading, setLoading] = useState(false)
   const [chatInitialized, setChatInitialized] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const messagesContainerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
   // ---- Document dropdown state ----
@@ -431,9 +443,24 @@ export default function ChatLayout({ user }: Props) {
     }
   }, [user.id])
 
-  // Auto-scroll
+  // Auto-scroll — only when the user is near the bottom, or when they just sent a message
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+    const container = messagesContainerRef.current
+    const lastMessage = messages[messages.length - 1]
+
+    // Always scroll when the user just sent a message (they want to see it)
+    if (lastMessage?.role === 'user') {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+      return
+    }
+
+    // Otherwise, only scroll if the conversation is already near the bottom
+    if (container) {
+      const distanceFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight
+      if (distanceFromBottom < 100) {
+        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+      }
+    }
   }, [messages, loading])
 
   // ================================================================
@@ -546,6 +573,11 @@ export default function ChatLayout({ user }: Props) {
     saveMessage(assistantMsg)
   }
 
+  const handleNewChat = () => {
+    // Reset the conversation to just the welcome message (local state only)
+    setMessages([createWelcomeMessage(user)])
+  }
+
   const handleSignOut = async () => {
     await supabase.auth.signOut()
   }
@@ -607,6 +639,17 @@ export default function ChatLayout({ user }: Props) {
             </div>
 
             <div className="flex items-center gap-2">
+              {/* New Chat Button */}
+              <button
+                onClick={handleNewChat}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-foreground bg-surface border border-border rounded-md hover:bg-surface-low hover:border-secondary/40 active:scale-95 transition-all cursor-pointer"
+                title="Start a new chat"
+                aria-label="Start a new chat"
+              >
+                <Plus size={14} />
+                New Chat
+              </button>
+
               {/* Notifications Bell */}
               <div className="relative" ref={notifRef}>
                 <button
@@ -805,7 +848,7 @@ export default function ChatLayout({ user }: Props) {
           <div className="flex-1 flex flex-col p-4 sm:p-6 overflow-hidden">
             <div className="flex-1 flex flex-col bg-surface border border-border rounded-lg overflow-hidden">
               {/* Messages */}
-              <div className="flex-1 overflow-y-auto px-4 py-5">
+              <div ref={messagesContainerRef} className="flex-1 overflow-y-auto px-4 py-5">
                 <div className="max-w-3xl mx-auto space-y-5">
                   {messages.map((msg) => (
                     <div
