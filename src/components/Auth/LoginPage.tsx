@@ -99,9 +99,36 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <p className="text-center text-xs text-muted mt-6">
-          Authorized personnel only
-        </p>
+        <div className="mt-8 pt-6 border-t border-border">
+          <p className="text-center text-xs font-semibold text-muted mb-3 uppercase tracking-wider">
+            Demo Credentials
+          </p>
+          <div className="space-y-2 text-xs">
+            <div className="flex items-center justify-between px-3 py-1.5 rounded-md bg-surface/50">
+              <span className="text-muted">HR Admin</span>
+              <span className="text-foreground font-mono">admin@pdos.com</span>
+              <span className="font-mono text-muted">password123</span>
+            </div>
+            <div className="flex items-center justify-between px-3 py-1.5 rounded-md bg-surface/50">
+              <span className="text-muted">Employee</span>
+              <span className="text-foreground font-mono">employee@pdos.com</span>
+              <span className="font-mono text-muted">password123</span>
+            </div>
+            <div className="flex items-center justify-between px-3 py-1.5 rounded-md bg-surface/50">
+              <span className="text-muted">Manager</span>
+              <span className="text-foreground font-mono">alex@pdos.demo</span>
+              <span className="font-mono text-muted">password123</span>
+            </div>
+            <div className="flex items-center justify-between px-3 py-1.5 rounded-md bg-surface/50">
+              <span className="text-muted">Manager</span>
+              <span className="text-foreground font-mono">dev@pdos</span>
+              <span className="font-mono text-muted">password123</span>
+            </div>
+          </div>
+          <p className="text-center text-xs text-muted mt-3">
+            Authorized personnel only
+          </p>
+        </div>
       </div>
     </div>
   )
