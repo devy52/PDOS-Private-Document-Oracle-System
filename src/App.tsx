@@ -1,72 +1,136 @@
-import { useState, useEffect, useCallback } from "react";
-import { Session } from "@supabase/supabase-js";
-import { supabase } from "./lib/supabase";
-import { Profile } from "./lib/types";
-import LoginPage from "./components/Auth/LoginPage";
-import HRLayout from "./components/HRAdmin/HRLayout";
-import ChatLayout from "./components/Employee/ChatLayout";
+import { useState, useEffect } from 'react'
+import { supabase } from './lib/supabase'
+import type { User } from '@supabase/supabase-js'
+import type { ClearanceTier } from './lib/types'
+import LoginPage from './components/Auth/LoginPage'
+import HRLayout from './components/HRAdmin/HRLayout'
+import ChatLayout from './components/Employee/ChatLayout'
+
+interface Profile {
+  id: string
+  name: string
+  role: 'employee' | 'hr_admin'
+  clearance_tier: ClearanceTier
+  employee_id: string
+  created_at: string
+  is_active: boolean | null
+  email?: string | null
+}
 
 export default function App() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  const fetchProfile = useCallback(async (userId: string) => {
-    const { data } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", userId)
-      .single();
-    if (data) setProfile(data as Profile);
-  }, []);
+  const [authUser, setAuthUser] = useState<User | null>(null)
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [loginError, setLoginError] = useState<string | null>(null)
 
   useEffect(() => {
+    // Check current session
     supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
       if (session?.user) {
-        fetchProfile(session.user.id).finally(() => setLoading(false));
+        setAuthUser(session.user)
+        fetchProfile(session.user.id, session.user.email)
       } else {
-        setLoading(false);
+        setLoading(false)
       }
-    });
+    })
 
+    // Listen for auth state changes
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
       if (session?.user) {
-        fetchProfile(session.user.id);
+        setAuthUser(session.user)
+        setLoginError(null)
+        fetchProfile(session.user.id, session.user.email)
       } else {
-        setProfile(null);
+        setAuthUser(null)
+        setProfile(null)
+        setLoading(false)
       }
-    });
+    })
 
-    return () => subscription.unsubscribe();
-  }, [fetchProfile]);
+    return () => subscription.unsubscribe()
+  }, [])
 
-  const handleLogout = useCallback(async () => {
-    await supabase.auth.signOut();
-    setProfile(null);
-  }, []);
+  const fetchProfile = async (userId: string, userEmail?: string) => {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', userId)
+      .single()
+
+    if (error) {
+      console.error('Error fetching profile:', error)
+      supabase.auth.signOut()
+      setLoading(false)
+      return
+    }
+
+    const profile = data as Profile
+
+    // Block frozen accounts with a clear error
+    if (profile.is_active === false) {
+      await supabase.auth.signOut()
+      setLoginError('Your account has been deactivated / frozen. Please contact HR to reactivate your account.')
+      setLoading(false)
+      return
+    }
+
+    // Sync email to profiles table if missing
+    if (userEmail && !profile.email) {
+      await supabase
+        .from('profiles')
+        .update({ email: userEmail } as any)
+        .eq('id', userId)
+      profile.email = userEmail
+    }
+
+    setProfile(profile)
+    setLoading(false)
+  }
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-screen bg-background">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 border-2 border-accent border-t-transparent rounded-full animate-spin" />
-          <p className="text-muted text-sm">Loading…</p>
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="flex items-center gap-2">
+          <span className="w-2.5 h-2.5 rounded-full bg-secondary animate-pulse" />
+          <span className="text-sm text-muted">Loading PDOS…</span>
         </div>
       </div>
-    );
+    )
   }
 
-  if (!session || !profile) {
-    return <LoginPage />;
+  if (!authUser || !profile) {
+    return <LoginPage loginError={loginError} />
   }
 
-  if (profile.role === "hr_admin") {
-    return <HRLayout profile={profile} onLogout={handleLogout} />;
+  if (profile.role === 'hr_admin') {
+    return (
+      <HRLayout
+        user={{
+          id: profile.id,
+          email: authUser.email,
+          name: profile.name,
+          role: profile.role,
+          clearance_tier: profile.clearance_tier,
+          employee_id: profile.employee_id,
+          created_at: profile.created_at,
+        }}
+      />
+    )
   }
 
-  return <ChatLayout profile={profile} onLogout={handleLogout} />;
+  return (
+    <ChatLayout
+      user={{
+        id: profile.id,
+        email: authUser.email,
+        name: profile.name,
+        role: profile.role,
+        clearance_tier: profile.clearance_tier,
+        employee_id: profile.employee_id,
+        created_at: profile.created_at,
+      }}
+    />
+  )
 }

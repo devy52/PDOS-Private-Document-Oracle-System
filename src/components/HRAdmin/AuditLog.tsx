@@ -1,88 +1,158 @@
-import { useState, useEffect } from "react";
-import { ClipboardList, Search } from "lucide-react";
-import { supabase } from "../../lib/supabase";
-import type { AuditLogEntry } from "../../lib/types";
+import { useState, useEffect } from 'react'
+import { supabase } from '../../lib/supabase'
+import { ClipboardList } from 'lucide-react'
+import type { AuditEntry } from '../../lib/types'
+import { CLEARANCE_SHORT_LABELS } from '../../lib/constants'
 
 export default function AuditLog() {
-  const [logs, setLogs] = useState<AuditLogEntry[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
+  const [entries, setEntries] = useState<AuditEntry[]>([])
+  const [loading, setLoading] = useState(true)
 
-  const fetchLogs = async () => {
-    const { data } = await supabase
-      .from("audit_log")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(100);
-    if (data) setLogs(data);
-    setLoading(false);
-  };
+  useEffect(() => {
+    fetchAuditLog()
+  }, [])
 
-  useEffect(() => { fetchLogs(); }, []);
+  const fetchAuditLog = async () => {
+    const { data, error } = await supabase
+      .from('audit_log')
+      .select(`
+        *,
+        profiles!audit_log_employee_id_fkey (name),
+        documents!audit_log_document_id_fkey (project_name)
+      `)
+      .order('created_at', { ascending: false })
 
-  const getActionColor = (action: string) => {
-    switch (action) {
-      case "approved": return "text-success";
-      case "denied": return "text-destructive";
-      case "requested": return "text-warning";
-      default: return "text-muted";
+    if (error) {
+      console.error('Error fetching audit log:', error)
+      return
     }
-  };
+    setEntries(data || [])
+    setLoading(false)
+  }
 
-  const filtered = logs.filter(l =>
-    l.action.toLowerCase().includes(search.toLowerCase()) ||
-    l.clearance_tier.toLowerCase().includes(search.toLowerCase()) ||
-    l.employee_clearance.toLowerCase().includes(search.toLowerCase())
-  );
-
-  return (
-    <div className="p-6 max-w-5xl">
-      <div className="mb-6">
-        <h1 className="text-lg font-bold text-foreground flex items-center gap-2">
-          <ClipboardList className="w-5 h-5 text-secondary" /> Audit Log
-        </h1>
-        <p className="text-sm text-muted mt-0.5">{logs.length} log entr{logs.length !== 1 ? "ies" : "y"}</p>
-      </div>
-
-      <div className="relative mb-4">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
-        <input type="text" value={search} onChange={e => setSearch(e.target.value)}
-          placeholder="Search by action or clearance…"
-          className="w-full max-w-xs pl-9 pr-3.5 py-2 bg-surface border border-border rounded-lg text-sm text-foreground placeholder:text-muted/50 focus:border-secondary focus:ring-2 focus:ring-secondary/20 outline-none transition-all" />
-      </div>
-
-      <div className="bg-surface border border-border rounded-lg overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border">
-                <th className="text-left px-4 py-3 text-muted font-medium">Action</th>
-                <th className="text-left px-4 py-3 text-muted font-medium">Clearance</th>
-                <th className="text-left px-4 py-3 text-muted font-medium">Employee Level</th>
-                <th className="text-left px-4 py-3 text-muted font-medium">Performed By</th>
-                <th className="text-left px-4 py-3 text-muted font-medium">Timestamp</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan={5} className="px-4 py-12 text-center text-muted">Loading…</td></tr>
-              ) : filtered.length === 0 ? (
-                <tr><td colSpan={5} className="px-4 py-12 text-center text-muted">No log entries yet. Audit records will appear here as actions are taken.</td></tr>
-              ) : filtered.map((log, i) => (
-                <tr key={log.id} className={`border-b border-border/50 ${i % 2 === 0 ? "bg-surface" : "bg-surface-low/30"}`}>
-                  <td className="px-4 py-3">
-                    <span className={`font-medium capitalize ${getActionColor(log.action)}`}>{log.action}</span>
-                  </td>
-                  <td className="px-4 py-3"><span className="text-xs text-muted">{log.clearance_tier || "—"}</span></td>
-                  <td className="px-4 py-3 text-muted"><span className="text-xs">{log.employee_clearance || "—"}</span></td>
-                  <td className="px-4 py-3 text-muted text-xs">{log.performed_by ? log.performed_by.slice(0, 8) + "…" : "—"}</td>
-                  <td className="px-4 py-3 text-muted text-xs font-mono">{new Date(log.created_at).toLocaleString()}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+  if (loading) {
+    return (
+      <div className="animate-pulse">
+        <div className="h-8 w-48 bg-surface-low rounded mb-6" />
+        <div className="space-y-2">
+          {[1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="h-12 bg-surface-low rounded" />
+          ))}
         </div>
       </div>
+    )
+  }
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h2 className="text-xl font-semibold text-foreground font-heading">
+            Audit Log
+          </h2>
+          <p className="text-sm text-muted mt-1">
+            {entries.length} event{entries.length !== 1 ? 's' : ''} recorded
+          </p>
+        </div>
+      </div>
+
+      {entries.length === 0 ? (
+        <div className="bg-surface border border-border rounded-lg p-12 text-center">
+          <ClipboardList
+            size={32}
+            className="mx-auto mb-3 text-muted opacity-40"
+          />
+          <p className="text-sm text-muted">No events recorded yet</p>
+          <p className="text-xs text-muted mt-1">
+            Access requests and their outcomes will appear here.
+          </p>
+        </div>
+      ) : (
+        <div className="bg-surface border border-border rounded-lg overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border">
+                  <th className="text-left px-4 py-3 text-muted font-medium text-xs uppercase tracking-wider">
+                    Employee
+                  </th>
+                  <th className="text-left px-4 py-3 text-muted font-medium text-xs uppercase tracking-wider">
+                    Action
+                  </th>
+                  <th className="text-left px-4 py-3 text-muted font-medium text-xs uppercase tracking-wider">
+                    Document
+                  </th>
+                  <th className="text-left px-4 py-3 text-muted font-medium text-xs uppercase tracking-wider">
+                    Clearance
+                  </th>
+                  <th className="text-right px-4 py-3 text-muted font-medium text-xs uppercase tracking-wider">
+                    Date
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {entries.map((entry, i) => {
+                  const profiles = (entry as any).profiles
+                  const documents = (entry as any).documents
+                  return (
+                    <tr
+                      key={entry.id}
+                      className={`border-b border-border last:border-0 ${
+                        i % 2 === 1 ? 'bg-surface/50' : ''
+                      }`}
+                    >
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <div
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              entry.action === 'approved'
+                                ? 'bg-success'
+                                : entry.action === 'denied'
+                                ? 'bg-destructive'
+                                : 'bg-warning'
+                            }`}
+                          />
+                          <span className="text-foreground font-medium">
+                            {profiles?.name || 'Unknown'}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className={`inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-full ${
+                          entry.action === 'approved'
+                            ? 'text-success bg-success/10'
+                            : entry.action === 'denied'
+                            ? 'text-destructive bg-destructive/10'
+                            : 'text-warning bg-warning/10'
+                        }`}>
+                          {entry.action === 'requested'
+                            ? 'Requested'
+                            : entry.action === 'approved'
+                            ? 'Approved'
+                            : 'Denied'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-secondary font-medium">
+                        {documents?.project_name || 'Unknown'}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2 text-xs text-muted">
+                          <span>Doc: {CLEARANCE_SHORT_LABELS[entry.clearance_tier]}</span>
+                          <span className="text-muted/40">·</span>
+                          <span>Emp: {CLEARANCE_SHORT_LABELS[entry.employee_clearance]}</span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-right text-xs text-muted whitespace-nowrap">
+                        {new Date(entry.created_at).toLocaleString()}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
-  );
+  )
 }
