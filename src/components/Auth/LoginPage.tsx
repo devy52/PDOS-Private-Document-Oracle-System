@@ -13,7 +13,7 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
 
-    const { data, error: signInError } = await supabase.auth.signInWithPassword({
+    const { error: signInError } = await supabase.auth.signInWithPassword({
       email: email.trim(),
       password,
     });
@@ -24,31 +24,8 @@ export default function LoginPage() {
           ? "Invalid email or password."
           : "We couldn't sign you in. Try again?"
       );
-      setLoading(false);
-      return;
     }
-
-    // Check if the account is active
-    if (data.user) {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("is_active")
-        .eq("id", data.user.id)
-        .single();
-
-      if (profile && !profile.is_active) {
-        // Sign them out immediately with a clear message
-        await supabase.auth.signOut();
-        setError(
-          "Your account has been deactivated. Please contact your HR administrator for assistance."
-        );
-        setLoading(false);
-        return;
-      }
-    }
-
     setLoading(false);
-    // App.tsx will pick up the session and redirect
   };
 
   return (
@@ -76,7 +53,6 @@ export default function LoginPage() {
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@company.com"
               required
-              autoComplete="email"
               className="w-full px-3.5 py-2.5 bg-surface border border-border rounded-lg text-sm text-foreground placeholder:text-muted/50 focus:border-secondary focus:ring-2 focus:ring-secondary/20 outline-none transition-all"
             />
           </div>
@@ -92,7 +68,6 @@ export default function LoginPage() {
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter your password"
               required
-              autoComplete="current-password"
               className="w-full px-3.5 py-2.5 bg-surface border border-border rounded-lg text-sm text-foreground placeholder:text-muted/50 focus:border-secondary focus:ring-2 focus:ring-secondary/20 outline-none transition-all"
             />
           </div>
