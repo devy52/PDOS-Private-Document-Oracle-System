@@ -1317,7 +1317,7 @@ export default function ChatLayout({ user, inline }: Props) {
 
         {/* === PROFILE TAB === */}
         {activeTab === 'profile' && (
-          <div className="flex-1 flex flex-col">
+          <div className="flex-1 overflow-y-auto">
             <ProfilePage user={user} />
           </div>
         )}

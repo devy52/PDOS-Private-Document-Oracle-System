@@ -134,32 +134,10 @@ export default function EmployeeManagement(_props: Props) {
 
     try {
       if (actionType === 'delete') {
-        const targetId = actionTarget.id
-
-        // Step 1: Clean up related records (delete child rows with NOT NULL FKs, nullify nullable FKs)
-        const cleanupOps = [
-          supabase.from('access_requests').delete().eq('employee_id', targetId),
-          supabase.from('access_requests').update({ reviewed_by: null as unknown as undefined }).eq('reviewed_by', targetId),
-          supabase.from('audit_log').delete().eq('employee_id', targetId),
-          supabase.from('audit_log').update({ performed_by: null as unknown as undefined }).eq('performed_by', targetId),
-          supabase.from('notifications').delete().eq('user_id', targetId),
-          supabase.from('chat_messages').delete().eq('employee_id', targetId),
-          supabase.from('chat_sessions').delete().eq('employee_id', targetId),
-          supabase.from('documents').update({ created_by: null as unknown as undefined }).eq('created_by', targetId),
-        ]
-
-        const cleanupResults = await Promise.all(cleanupOps)
-        const cleanupErrors = cleanupResults.filter(r => r.error).map(r => r.error!.message)
-        if (cleanupErrors.length > 0) {
-          throw new Error('Failed to clean up related records: ' + cleanupErrors.join('; '))
-        }
-
-        // Step 2: Delete the profile
-        const { error } = await supabase
-          .from('profiles')
-          .delete()
-          .eq('id', targetId)
-
+        // Delete via edge function so the auth user (and email) is fully removed
+        const { error } = await supabase.functions.invoke('delete-employee', {
+          body: { id: actionTarget.id },
+        })
         if (error) throw new Error(error.message)
       } else if (actionType === 'freeze') {
         const { error } = await supabase
