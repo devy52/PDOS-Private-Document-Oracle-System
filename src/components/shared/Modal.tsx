@@ -45,7 +45,7 @@ export default function Modal({ isOpen, onClose, title, children }: ModalProps) 
       aria-modal="true"
       aria-labelledby="modal-title"
     >
-      <div className="modal animate-slide-up" style={{ maxWidth: '520px' }}>
+      <div className="modal animate-slide-up overflow-y-auto max-h-[85vh]" style={{ maxWidth: '520px' }}>
         <div className="flex items-center justify-between mb-6">
           <h2 id="modal-title" className="text-lg font-semibold text-foreground">
             {title}

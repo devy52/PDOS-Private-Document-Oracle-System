@@ -11,10 +11,14 @@ import {
   AlertTriangle,
   UserX,
   UserCheck,
+  Copy,
+  Mail,
+  Check,
 } from 'lucide-react'
 import { CLEARANCE_LABELS, CLEARANCE_SHORT_LABELS } from '../../lib/constants'
 import ClearanceBadge from '../shared/ClearanceBadge'
 import type { Employee, ClearanceTier, UserRole } from '../../lib/types'
+import { Toaster, toast } from 'react-hot-toast'
 
 
 
@@ -40,6 +44,9 @@ export default function EmployeeManagement(_props: Props) {
   })
   const [createLoading, setCreateLoading] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
+  const [lastCreatedEmail, setLastCreatedEmail] = useState<string>('')
+  const [sendingEmail, setSendingEmail] = useState(false)
+  const [copied, setCopied] = useState(false)
 
   // Freeze / Delete / Reactivate state
   const [actionTarget, setActionTarget] = useState<Employee | null>(null)
@@ -88,6 +95,7 @@ export default function EmployeeManagement(_props: Props) {
 
     if (data?.temporary_password) {
       setTempPassword(data.temporary_password)
+      setLastCreatedEmail(form.email)
     }
 
     setForm({ name: '', email: '', clearance_tier: 'all_staff', role: 'employee' })
@@ -177,6 +185,36 @@ export default function EmployeeManagement(_props: Props) {
       setActionError(err.message || 'An unexpected error occurred')
     } finally {
       setActionLoading(false)
+    }
+  }
+
+  const handleCopyPassword = async () => {
+    if (!tempPassword) return
+    try {
+      await navigator.clipboard.writeText(tempPassword)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      toast.error('Failed to copy to clipboard')
+    }
+  }
+
+  const handleSendEmail = async () => {
+    if (!tempPassword || !lastCreatedEmail) return
+    setSendingEmail(true)
+    try {
+      const { error } = await supabase.functions.invoke('send-credentials', {
+        body: {
+          email: lastCreatedEmail,
+          temporary_password: tempPassword,
+        },
+      })
+      if (error) throw new Error(error.message)
+      toast.success(`Credentials sent to ${lastCreatedEmail}`)
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to send email')
+    } finally {
+      setSendingEmail(false)
     }
   }
 
@@ -446,6 +484,18 @@ export default function EmployeeManagement(_props: Props) {
       >
         {tempPassword ? (
           <div className="animate-fade-in">
+            <Toaster
+              position="top-right"
+              toastOptions={{
+                style: {
+                  background: '#1A1D27',
+                  color: '#E8EDF2',
+                  border: '1px solid #2D3042',
+                  borderRadius: '8px',
+                  fontSize: '13px',
+                },
+              }}
+            />
             <div className="bg-accent/10 border border-accent/30 rounded-lg p-4 mb-4">
               <div className="flex items-center gap-2 text-accent mb-2">
                 <Key size={16} />
@@ -456,11 +506,48 @@ export default function EmployeeManagement(_props: Props) {
               <p className="text-xs text-muted mb-3">
                 Share this password with the employee. It must be changed on first login.
               </p>
-              <div className="bg-background rounded-md px-4 py-3 text-center">
+              <div className="bg-background rounded-md px-4 py-3 flex items-center justify-between gap-3">
                 <code className="text-lg font-mono text-foreground tracking-wider select-all">
                   {tempPassword}
                 </code>
+                <button
+                  onClick={handleCopyPassword}
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all cursor-pointer shrink-0 bg-surface border border-border hover:bg-surface-low hover:border-secondary/40 text-muted hover:text-foreground"
+                  title="Copy password"
+                  aria-label="Copy temporary password"
+                >
+                  {copied ? (
+                    <>
+                      <Check size={14} className="text-success" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy size={14} />
+                      Copy
+                    </>
+                  )}
+                </button>
               </div>
+            </div>
+            <div className="mb-4">
+              <button
+                onClick={handleSendEmail}
+                disabled={sendingEmail}
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all cursor-pointer disabled:opacity-50 bg-surface border border-border hover:bg-surface-low hover:border-secondary/40 text-foreground"
+              >
+                {sendingEmail ? (
+                  <>
+                    <span className="w-4 h-4 border-2 border-foreground/30 border-t-foreground rounded-full animate-spin" />
+                    Sending…
+                  </>
+                ) : (
+                  <>
+                    <Mail size={15} />
+                    Send Credentials to {lastCreatedEmail}
+                  </>
+                )}
+              </button>
             </div>
             <button
               onClick={() => {

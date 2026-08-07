@@ -96,7 +96,7 @@ export default function HRLayout({ user }: HRLayoutProps) {
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 py-3 space-y-0.5 px-2">
+        <nav className="flex-1 py-3 space-y-0.5 px-2 overflow-y-auto">
           {TABS.map((tab) => {
             const Icon = tab.icon
             const isActive = activeTab === tab.key

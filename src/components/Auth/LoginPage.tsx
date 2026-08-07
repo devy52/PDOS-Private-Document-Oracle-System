@@ -23,7 +23,7 @@ export default function LoginPage({ loginError }: Props) {
     })
 
     if (error) {
-      setError(error.message)
+      setError('Invalid email or password')
       setLoading(false)
       return
     }
