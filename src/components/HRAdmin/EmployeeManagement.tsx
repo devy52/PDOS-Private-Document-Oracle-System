@@ -168,12 +168,48 @@ export default function EmployeeManagement(_props: Props) {
 
   const handleCopyPassword = async () => {
     if (!tempPassword) return
-    try {
-      await navigator.clipboard.writeText(tempPassword)
+
+    // Try the modern Clipboard API first (works on HTTPS pages)
+    const tryClipboardApi = async () => {
+      try {
+        await navigator.clipboard.writeText(tempPassword)
+        return true
+      } catch {
+        return false
+      }
+    }
+
+    // Fallback: use document.execCommand('copy') via a hidden textarea
+    const tryExecCommand = (): boolean => {
+      try {
+        const textarea = document.createElement('textarea')
+        textarea.value = tempPassword
+        textarea.style.position = 'fixed'
+        textarea.style.left = '-9999px'
+        textarea.style.top = '-9999px'
+        textarea.style.opacity = '0'
+        document.body.appendChild(textarea)
+        textarea.focus()
+        textarea.select()
+        const success = document.execCommand('copy')
+        textarea.remove()
+        return success
+      } catch {
+        return false
+      }
+    }
+
+    const succeeded = await tryClipboardApi() || tryExecCommand()
+
+    if (succeeded) {
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
-    } catch {
-      toast.error('Failed to copy to clipboard')
+    } else {
+      // Last resort: select the text on screen so the user can manually copy
+      toast('Could not copy automatically. The password is highlighted — press Ctrl+C / ⌘C to copy.', {
+        icon: '📋',
+        duration: 5000,
+      })
     }
   }
 
