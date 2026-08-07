@@ -29,7 +29,7 @@ export default function EmployeeManagement() {
       .from("profiles")
       .select("*")
       .order(sortField, { ascending: sortDir === "asc" });
-    if (data) setEmployees(data);
+    if (data) setEmployees(data as Profile[]);
     setLoading(false);
   };
 

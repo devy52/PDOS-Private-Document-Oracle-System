@@ -39,7 +39,7 @@ export default function ChatLayout({ profile, onLogout }: ChatLayoutProps) {
       .select("*")
       .eq("session_id", sessionId)
       .order("created_at", { ascending: true });
-    if (data) setMessages(data);
+    if (data) setMessages(data as ChatMessage[]);
   }, []);
 
   // Create new session

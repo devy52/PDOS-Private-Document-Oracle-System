@@ -43,7 +43,7 @@ export default function DocumentManagement() {
     const { data } = await supabase
       .from("documents").select("*").is("parent_doc_id", null)
       .order(sortField, { ascending: sortDir === "asc" });
-    if (data) setDocuments(data);
+    if (data) setDocuments(data as Document[]);
     setLoading(false);
   };
 
