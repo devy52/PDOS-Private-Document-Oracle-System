@@ -22,6 +22,12 @@ import { CLEARANCE_LABELS, CLEARANCE_SHORT_LABELS, STATUS_LABELS } from '../../l
 import ProfilePage from '../shared/ProfilePage'
 import { Toaster, toast } from 'react-hot-toast'
 
+interface ChatMessageSource {
+  id: string
+  project_name: string
+  clearance_tier: string
+}
+
 interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
@@ -32,6 +38,7 @@ interface ChatMessage {
   documentId?: string
   requiredClearance?: ClearanceTier
   variant?: 'approved' | 'denied'
+  sources?: ChatMessageSource[]
 }
 
 interface Notification {
@@ -63,16 +70,127 @@ interface DocOption {
 }
 
 // --------------------------------------------------------------------------
-// Helper functions
+// Helper functions — rendering
 // --------------------------------------------------------------------------
-function renderInlineMarkdown(text: string) {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g)
-  return parts.map((part, i) => {
+
+/** Render inline content: bold **text**, citation markers [N], and plain text */
+function renderInlineContent(text: string, sources?: ChatMessageSource[], keyPrefix = '') {
+  // First split by **bold** markers
+  const boldParts = text.split(/(\*\*[^*]+\*\*)/g)
+  return boldParts.map((part, i) => {
     if (part.startsWith('**') && part.endsWith('**')) {
-      return <strong key={i} className="font-semibold">{part.slice(2, -2)}</strong>
+      return <strong key={`${keyPrefix}b${i}`} className="font-semibold">{part.slice(2, -2)}</strong>
     }
-    return <span key={i}>{part}</span>
+    // Handle citation markers within non-bold text
+    return renderCitationMarkers(part, sources, `${keyPrefix}c${i}`)
   })
+}
+
+/** Split text by [N] patterns and render as superscript badges */
+function renderCitationMarkers(text: string, sources: ChatMessageSource[] | undefined, key: string) {
+  const parts = text.split(/[[【](\d+)[\]】]/g)
+  if (parts.length <= 1) return <span key={key}>{text}</span>
+
+  const elements: React.ReactNode[] = []
+  for (let i = 0; i < parts.length; i++) {
+    if (i % 2 === 0) {
+      if (parts[i]) elements.push(<span key={`${key}-t${i}`}>{parts[i]}</span>)
+    } else {
+      const num = parseInt(parts[i])
+      const source = sources && sources[num - 1]
+      elements.push(
+        <sup key={`${key}-s${i}`} className="leading-none">
+          <span
+            className="inline-flex items-center justify-center w-4 h-4 text-[10px] font-bold rounded-sm bg-secondary/20 text-secondary cursor-help transition-colors hover:bg-secondary/30"
+            title={source?.project_name || `Source ${num}`}
+          >
+            {num}
+          </span>
+        </sup>
+      )
+    }
+  }
+  return <span key={key}>{elements}</span>
+}
+
+/** Render a full message body: handles bullet lists, bold, and citations */
+function renderMessageContent(text: string, sources?: ChatMessageSource[]) {
+  const lines = text.split('\n')
+  const elements: React.ReactNode[] = []
+  let inList = false
+  let listItems: React.ReactNode[] = []
+  let listKey = 0
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    const trimmed = line.trim()
+
+    // Check for bullet list items
+    const bulletMatch = trimmed.match(/^[-*]\s+(.*)/)
+
+    if (bulletMatch) {
+      if (!inList) {
+        inList = true
+        listItems = []
+        listKey++
+      }
+      listItems.push(
+        <li key={i} className="text-sm text-foreground leading-relaxed">
+          {renderInlineContent(bulletMatch[1], sources, `li-${i}-`)}
+        </li>
+      )
+    } else {
+      if (inList) {
+        elements.push(
+          <ul key={`list-${listKey}`} className="list-disc pl-5 space-y-1 my-2 text-sm">
+            {listItems}
+          </ul>
+        )
+        inList = false
+      }
+      if (trimmed === '') {
+        elements.push(<div key={`br-${i}`} className="h-2" />)
+      } else {
+        elements.push(
+          <div key={i} className="text-sm text-foreground leading-relaxed">
+            {renderInlineContent(line, sources, `p-${i}-`)}
+          </div>
+        )
+      }
+    }
+  }
+
+  if (inList) {
+    elements.push(
+      <ul key={`list-${listKey}`} className="list-disc pl-5 space-y-1 my-2 text-sm">
+        {listItems}
+      </ul>
+    )
+  }
+
+  return elements
+}
+
+/** Render a compact numbered reference list below an answer */
+function renderReferences(sources: ChatMessageSource[] | undefined) {
+  if (!sources || sources.length === 0) return null
+
+  return (
+    <div className="mt-3 pt-3 border-t border-border/50">
+      <p className="text-[11px] font-medium text-muted mb-1.5 uppercase tracking-wider">Sources</p>
+      <ol className="space-y-0.5">
+        {sources.map((s, i) => (
+          <li key={s.id} className="text-xs text-muted flex gap-1.5">
+            <span className="text-muted/50 shrink-0 font-mono text-[10px]">[{i + 1}]</span>
+            <span className="truncate">{s.project_name}</span>
+            <span className="text-muted/30 shrink-0 text-[10px]">
+              ({s.clearance_tier})
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
 }
 
 function formatTime(d: Date) {
@@ -200,6 +318,7 @@ export default function ChatLayout({ user, inline }: Props) {
             documentId: msg.document_id || undefined,
             requiredClearance: (msg.required_clearance as ClearanceTier) || undefined,
             variant: (msg.variant as any) || undefined,
+            sources: (msg.sources as ChatMessageSource[]) || undefined,
           })
         }
       }
@@ -236,6 +355,7 @@ export default function ChatLayout({ user, inline }: Props) {
           document_id: msg.documentId || null,
           required_clearance: msg.requiredClearance || null,
           variant: msg.variant || null,
+          sources: msg.sources ? JSON.stringify(msg.sources) : '[]',
         })
         await supabase
           .from('chat_sessions')
@@ -531,6 +651,7 @@ export default function ChatLayout({ user, inline }: Props) {
           content: data.answer,
           timestamp: new Date(),
           type: 'answer',
+          sources: data.sources || [],
         }
         setMessages((prev) => [...prev, assistantMsg])
         saveMessage(assistantMsg)
@@ -783,9 +904,14 @@ export default function ChatLayout({ user, inline }: Props) {
                           : 'bg-surface-low border border-border rounded-xl rounded-bl-sm px-4 py-2.5'
                       }`}
                     >
-                      <div className="text-sm text-foreground whitespace-pre-wrap leading-relaxed">
-                        {renderInlineMarkdown(msg.content)}
+                      <div className="whitespace-pre-wrap leading-relaxed">
+                        {renderMessageContent(msg.content, msg.sources)}
                       </div>
+
+                      {/* Reference list for answer messages with sources */}
+                      {msg.type === 'answer' && msg.sources && msg.sources.length > 0 && (
+                        renderReferences(msg.sources)
+                      )}
 
                       {msg.type === 'blocked' && msg.documentId && (
                         <div className="mt-3 pt-3 border-t border-warning/20">
@@ -1200,9 +1326,14 @@ export default function ChatLayout({ user, inline }: Props) {
                               : 'bg-surface-low border border-border rounded-xl rounded-bl-sm px-4 py-2.5'
                           }`}
                         >
-                          <div className="text-sm text-foreground whitespace-pre-wrap leading-relaxed">
-                            {renderInlineMarkdown(msg.content)}
+                          <div className="whitespace-pre-wrap leading-relaxed">
+                            {renderMessageContent(msg.content, msg.sources)}
                           </div>
+
+                          {/* Reference list for answer messages with sources */}
+                          {msg.type === 'answer' && msg.sources && msg.sources.length > 0 && (
+                            renderReferences(msg.sources)
+                          )}
 
                           {msg.type === 'blocked' && msg.documentId && (
                             <div className="mt-3 pt-3 border-t border-warning/20">
