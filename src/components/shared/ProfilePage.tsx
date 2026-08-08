@@ -70,12 +70,26 @@ export default function ProfilePage({ user }: Props) {
     if (error) {
       // Try to extract a user-friendly message from the edge function response
       let message = error.message
+      let status: number | undefined
       try {
         const parsed = JSON.parse(error.message)
         if (parsed.error) message = parsed.error
       } catch {
         // Use the raw message
       }
+      try {
+        status = error.context?.status
+      } catch {
+        // status stays undefined
+      }
+
+      // A 401 from update-password means the session token is stale/invalid
+      // (e.g. the password was changed elsewhere, which revokes other sessions)
+      if (status === 401 || message === 'Unauthorized' || message === 'Missing Authorization header') {
+        setPasswordError('Your session has expired. Please sign out and sign in again to change your password.')
+        return
+      }
+
       setPasswordError(message)
       return
     }

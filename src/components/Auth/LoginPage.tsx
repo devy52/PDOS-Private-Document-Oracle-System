@@ -136,11 +136,6 @@ export default function LoginPage({ loginError }: Props) {
               <span className="text-foreground font-mono">alex@pdos.demo</span>
               <span className="font-mono text-muted">password123</span>
             </div>
-            <div className="flex items-center justify-between px-3 py-1.5 rounded-md bg-surface/50">
-              <span className="text-muted">Manager</span>
-              <span className="text-foreground font-mono">dev@pdos</span>
-              <span className="font-mono text-muted">password123</span>
-            </div>
           </div>
           <p className="text-center text-xs text-muted mt-3">
             Authorized personnel only

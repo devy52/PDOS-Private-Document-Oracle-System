@@ -14,23 +14,22 @@ async function run() {
   // The login form uses placeholder-based inputs
   await page.waitForSelector('input[placeholder*="you@company"], input[placeholder*="Email"]', { timeout: 15000 });
   
-  // Fill in admin demo credentials
+  // Fill in admin demo credentials (admin@pdos.com — HR Admin with executive clearance)
   const emailInput = page.locator('input[placeholder*="you@company"], input[placeholder*="Email"]').first();
-  await emailInput.fill('admin@pdos.demo');
+  await emailInput.fill('admin@pdos.com');
   
   const pwdInput = page.locator('input[placeholder*="password"], input[placeholder*="Password"], input[type="password"]').first();
-  await pwdInput.fill('admin123');
+  await pwdInput.fill('password123');
 
   // Click sign in button
   const signInBtn = page.locator('button[type="submit"], button:has-text("Sign In"), button:has-text("Login")').first();
   await signInBtn.click();
-  await page.waitForTimeout(3000);
-  console.log('✅ Login submitted');
 
-  // Check if login succeeded — look for admin panel elements
+  // Wait for navigation — the App renders HRLayout after successful auth + profile fetch
+  // Look for admin panel heading to confirm login succeeded
   const adminPanel = page.locator('h2:has-text("Employee"), h2:has-text("Admin"), text=Employee Management, text=Access Requests, text=Audit Log');
-  await adminPanel.first().waitFor({ timeout: 10000 }).catch(() => {});
-  console.log('✅ Admin panel should be visible');
+  await adminPanel.first().waitFor({ timeout: 15000 });
+  console.log('✅ Login succeeded — admin panel visible');
 
   // ── 3. Check Employee Management page ──
   const empHeading = page.locator('h2', { hasText: /Employee Management/i });
