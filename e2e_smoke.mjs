@@ -27,7 +27,11 @@ async function run() {
 
   // Wait for navigation — the App renders HRLayout after successful auth + profile fetch
   // Look for admin panel heading to confirm login succeeded
-  const adminPanel = page.locator('h2:has-text("Employee"), h2:has-text("Admin"), text=Employee Management, text=Access Requests, text=Audit Log');
+  const adminPanel = page
+    .locator('h2:has-text("Employee"), h2:has-text("Admin")')
+    .or(page.getByText('Employee Management'))
+    .or(page.getByText('Access Requests'))
+    .or(page.getByText('Audit Log'));
   await adminPanel.first().waitFor({ timeout: 15000 });
   console.log('✅ Login succeeded — admin panel visible');
 
