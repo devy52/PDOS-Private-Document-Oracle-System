@@ -26,8 +26,10 @@ export default function ProfilePage({ user }: Props) {
   })
 
   const [showPasswordSection, setShowPasswordSection] = useState(false)
+  const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false)
   const [showNewPassword, setShowNewPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [updating, setUpdating] = useState(false)
@@ -40,25 +42,46 @@ export default function ProfilePage({ user }: Props) {
     setPasswordSuccess(false)
 
     // Validation
+    if (!currentPassword) {
+      setPasswordError('Current password is required.')
+      return
+    }
     if (newPassword.length < 6) {
-      setPasswordError('Password must be at least 6 characters.')
+      setPasswordError('New password must be at least 6 characters.')
       return
     }
     if (newPassword !== confirmPassword) {
-      setPasswordError('Passwords do not match.')
+      setPasswordError('New passwords do not match.')
       return
     }
 
     setUpdating(true)
-    const { error } = await supabase.auth.updateUser({ password: newPassword })
+
+    // Invoke the update-password edge function, which verifies current_password server-side
+    const { error } = await supabase.functions.invoke('update-password', {
+      body: {
+        current_password: currentPassword,
+        new_password: newPassword,
+      },
+    })
+
     setUpdating(false)
 
     if (error) {
-      setPasswordError(error.message)
+      // Try to extract a user-friendly message from the edge function response
+      let message = error.message
+      try {
+        const parsed = JSON.parse(error.message)
+        if (parsed.error) message = parsed.error
+      } catch {
+        // Use the raw message
+      }
+      setPasswordError(message)
       return
     }
 
     setPasswordSuccess(true)
+    setCurrentPassword('')
     setNewPassword('')
     setConfirmPassword('')
     setShowPasswordSection(false)
@@ -178,9 +201,9 @@ export default function ProfilePage({ user }: Props) {
                 <div className="flex items-start gap-3 p-3 rounded-lg bg-success/10 border border-success/20 text-sm">
                   <CheckCircle size={16} className="text-success shrink-0 mt-0.5" />
                   <div>
-                    <p className="text-success font-medium">Password update initiated</p>
+                    <p className="text-success font-medium">Password updated</p>
                     <p className="text-muted mt-0.5 text-xs">
-                      Check your email inbox and follow the confirmation link to complete the change.
+                      Your password has been changed successfully.
                     </p>
                   </div>
                 </div>
@@ -193,6 +216,36 @@ export default function ProfilePage({ user }: Props) {
                   <p className="text-destructive">{passwordError}</p>
                 </div>
               )}
+
+              {/* Current Password */}
+              <div>
+                <label className="block text-xs text-muted font-medium mb-1.5" htmlFor="current-password">
+                  Current Password
+                </label>
+                <div className="relative">
+                  <input
+                    id="current-password"
+                    type={showCurrentPassword ? 'text' : 'password'}
+                    value={currentPassword}
+                    onChange={(e) => {
+                      setCurrentPassword(e.target.value)
+                      setPasswordError(null)
+                    }}
+                    placeholder="Enter your current password"
+                    className="input w-full pr-10"
+                    autoComplete="current-password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPassword(!showCurrentPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-foreground transition-colors"
+                    tabIndex={-1}
+                    aria-label={showCurrentPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showCurrentPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
+              </div>
 
               {/* New Password */}
               <div>
@@ -259,7 +312,7 @@ export default function ProfilePage({ user }: Props) {
               <div className="flex items-center gap-3 pt-1">
                 <button
                   type="submit"
-                  disabled={updating || !newPassword || !confirmPassword}
+                  disabled={updating || !currentPassword || !newPassword || !confirmPassword}
                   className="btn-primary disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {updating ? (
@@ -275,6 +328,7 @@ export default function ProfilePage({ user }: Props) {
                   type="button"
                   onClick={() => {
                     setShowPasswordSection(false)
+                    setCurrentPassword('')
                     setNewPassword('')
                     setConfirmPassword('')
                     setPasswordError(null)

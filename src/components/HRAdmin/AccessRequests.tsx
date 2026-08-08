@@ -4,11 +4,7 @@ import { Inbox, Check, X, RotateCcw } from 'lucide-react'
 import { STATUS_LABELS, STATUS_COLORS, CLEARANCE_LABELS, CLEARANCE_SHORT_LABELS } from '../../lib/constants'
 import type { AccessRequest } from '../../lib/types'
 
-interface Props {
-  adminId: string
-}
-
-export default function AccessRequests({ adminId }: Props) {
+export default function AccessRequests() {
   const [requests, setRequests] = useState<AccessRequest[]>([])
   const [loading, setLoading] = useState(true)
   const [processing, setProcessing] = useState<string | null>(null)
@@ -65,7 +61,6 @@ export default function AccessRequests({ adminId }: Props) {
       body: {
         request_id: requestId,
         action,
-        reviewed_by: adminId,
       },
     })
 

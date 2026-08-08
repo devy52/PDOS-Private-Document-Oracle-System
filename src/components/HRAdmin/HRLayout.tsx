@@ -157,7 +157,7 @@ export default function HRLayout({ user }: HRLayoutProps) {
         {activeTab === 'chat' && <ChatSection user={user} />}
         {activeTab === 'employees' && <EmployeeManagementSection adminId={user.id} />}
         {activeTab === 'documents' && <DocumentManagementSection adminId={user.id} />}
-        {activeTab === 'requests' && <AccessRequestsSection adminId={user.id} />}
+        {activeTab === 'requests' && <AccessRequestsSection />}
         {activeTab === 'audit' && <AuditLogSection />}
       </main>
     </div>
@@ -195,10 +195,10 @@ function DocumentManagementSection({ adminId }: { adminId: string }) {
   )
 }
 
-function AccessRequestsSection({ adminId }: { adminId: string }) {
+function AccessRequestsSection() {
   return (
     <div className="p-6 max-w-5xl mx-auto">
-      <AccessRequests adminId={adminId} />
+      <AccessRequests />
     </div>
   )
 }
