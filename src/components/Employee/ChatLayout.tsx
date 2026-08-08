@@ -173,7 +173,7 @@ function renderMessageContent(text: string, sources?: ChatMessageSource[]) {
 
 /** Render a compact numbered reference list below an answer */
 function renderReferences(sources: ChatMessageSource[] | undefined) {
-  if (!sources || sources.length === 0) return null
+  if (!sources || !Array.isArray(sources) || sources.length === 0) return null
 
   return (
     <div className="mt-3 pt-3 border-t border-border/50">
@@ -195,6 +195,21 @@ function renderReferences(sources: ChatMessageSource[] | undefined) {
 
 function formatTime(d: Date) {
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+}
+
+/** Safely parse sources from DB — handles both JSON strings (legacy) and parsed arrays */
+function parseSources(raw: unknown): ChatMessageSource[] | undefined {
+  if (!raw) return undefined
+  if (Array.isArray(raw)) return raw as ChatMessageSource[]
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw)
+      return Array.isArray(parsed) ? (parsed as ChatMessageSource[]) : undefined
+    } catch {
+      return undefined
+    }
+  }
+  return undefined
 }
 
 function formatDate(d: string) {
@@ -318,7 +333,7 @@ export default function ChatLayout({ user, inline }: Props) {
             documentId: msg.document_id || undefined,
             requiredClearance: (msg.required_clearance as ClearanceTier) || undefined,
             variant: (msg.variant as any) || undefined,
-            sources: (msg.sources as ChatMessageSource[]) || undefined,
+            sources: parseSources(msg.sources),
           })
         }
       }
@@ -355,7 +370,7 @@ export default function ChatLayout({ user, inline }: Props) {
           document_id: msg.documentId || null,
           required_clearance: msg.requiredClearance || null,
           variant: msg.variant || null,
-          sources: msg.sources ? JSON.stringify(msg.sources) : '[]',
+          sources: msg.sources || [],
         })
         await supabase
           .from('chat_sessions')
@@ -909,7 +924,7 @@ export default function ChatLayout({ user, inline }: Props) {
                       </div>
 
                       {/* Reference list for answer messages with sources */}
-                      {msg.type === 'answer' && msg.sources && msg.sources.length > 0 && (
+                      {msg.type === 'answer' && Array.isArray(msg.sources) && msg.sources.length > 0 && (
                         renderReferences(msg.sources)
                       )}
 
@@ -1330,8 +1345,7 @@ export default function ChatLayout({ user, inline }: Props) {
                             {renderMessageContent(msg.content, msg.sources)}
                           </div>
 
-                          {/* Reference list for answer messages with sources */}
-                          {msg.type === 'answer' && msg.sources && msg.sources.length > 0 && (
+                          {msg.type === 'answer' && Array.isArray(msg.sources) && msg.sources.length > 0 && (
                             renderReferences(msg.sources)
                           )}
 
