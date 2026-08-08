@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../../lib/supabase'
 import Modal from '../shared/Modal'
-import { FileText, Plus } from 'lucide-react'
+import { FileText, Plus, RefreshCw } from 'lucide-react'
 import { CLEARANCE_LABELS, CLEARANCE_SHORT_LABELS, CLEARANCE_COLORS } from '../../lib/constants'
 import type { Document, ClearanceTier } from '../../lib/types'
 
@@ -46,6 +46,13 @@ export default function DocumentManagement({ adminId }: Props) {
   const [showAdd, setShowAdd] = useState(false)
   const [addLoading, setAddLoading] = useState(false)
   const [addError, setAddError] = useState<string | null>(null)
+  const [reembedding, setReembedding] = useState(false)
+  const [reembedResult, setReembedResult] = useState<{
+    total: number
+    succeeded: number
+    failed: number
+  } | null>(null)
+  const [reembedError, setReembedError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [form, setForm] = useState({
@@ -76,6 +83,29 @@ export default function DocumentManagement({ adminId }: Props) {
     }
     setDocuments(data || [])
     setLoading(false)
+  }
+
+  const handleReembed = async () => {
+    setReembedding(true)
+    setReembedResult(null)
+    setReembedError(null)
+
+    try {
+      const { data, error } = await supabase.functions.invoke('re-embed-documents')
+      if (error) {
+        throw new Error(error.message || 'Re-embedding failed')
+      }
+      setReembedResult({
+        total: data.total ?? 0,
+        succeeded: data.succeeded ?? 0,
+        failed: data.failed ?? 0,
+      })
+      fetchDocuments()
+    } catch (err: any) {
+      setReembedError(err.message || 'Failed to re-embed documents')
+    } finally {
+      setReembedding(false)
+    }
   }
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -211,13 +241,32 @@ export default function DocumentManagement({ adminId }: Props) {
             {documents.length} document{documents.length !== 1 ? 's' : ''}
           </p>
         </div>
-        <button
-          onClick={() => setShowAdd(true)}
-          className="btn-primary flex items-center gap-2 cursor-pointer"
-        >
-          <Plus size={16} />
-          Add Document
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={handleReembed}
+            disabled={reembedding}
+            className="btn-secondary flex items-center gap-2 cursor-pointer disabled:opacity-50"
+          >
+            {reembedding ? (
+              <>
+                <span className="inline-block w-4 h-4 border-2 border-foreground border-t-transparent rounded-full animate-spin" />
+                Re-embedding…
+              </>
+            ) : (
+              <>
+                <RefreshCw size={16} />
+                Re-embed all
+              </>
+            )}
+          </button>
+          <button
+            onClick={() => setShowAdd(true)}
+            className="btn-primary flex items-center gap-2 cursor-pointer"
+          >
+            <Plus size={16} />
+            Add Document
+          </button>
+        </div>
       </div>
 
       {/* Document Table */}
@@ -286,6 +335,20 @@ export default function DocumentManagement({ adminId }: Props) {
           </table>
         </div>
       </div>
+
+      {/* Re-embedding Status */}
+      {reembedResult && (
+        <div className="mt-4 px-4 py-3 bg-success/10 border border-success/20 rounded-lg text-sm text-success">
+          {reembedResult.total === 0
+            ? 'All documents are up to date.'
+            : `Re-embedded ${reembedResult.succeeded} of ${reembedResult.total} documents${reembedResult.failed > 0 ? `, ${reembedResult.failed} failed` : ''}.`}
+        </div>
+      )}
+      {reembedError && (
+        <div className="mt-4 px-4 py-3 bg-destructive/10 border border-destructive/20 rounded-lg text-sm text-destructive">
+          {reembedError}
+        </div>
+      )}
 
       {/* Add Document Modal */}
       <Modal
