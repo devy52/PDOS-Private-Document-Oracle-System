@@ -576,7 +576,8 @@ export default function ChatLayout({ user, inline }: Props) {
     const lastMessage = messages[messages.length - 1]
 
     if (lastMessage?.role === 'user') {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+      //messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+      container?.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })
       setUserScrolledUp(false)
       return
     }
@@ -584,7 +585,8 @@ export default function ChatLayout({ user, inline }: Props) {
     if (container && !userScrolledUp) {
       const distanceFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight
       if (distanceFromBottom < 100) {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+        //messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+        container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })
       }
     }
   }, [messages, loading])
@@ -624,6 +626,7 @@ export default function ChatLayout({ user, inline }: Props) {
     if (!query || loading) return
 
     setInput('')
+    inputRef.current?.focus()
     setLoading(true)
 
     const userMsg: ChatMessage = {
@@ -1070,11 +1073,11 @@ export default function ChatLayout({ user, inline }: Props) {
                     placeholder="Ask a question about company documents…"
                     className="flex-1 resize-none min-h-[44px] max-h-[120px] bg-background border border-border rounded-lg px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted/60 outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/20 transition-all"
                     rows={1}
-                    disabled={loading}
+                    // disabled={loading}
                   />
                   <button
                     onClick={handleSend}
-                    disabled={!input.trim() || loading}
+                    disabled={!input.trim()} // || loading}
                     className="h-[44px] w-[44px] flex items-center justify-center rounded-lg bg-accent text-background hover:bg-accent/90 active:scale-95 disabled:opacity-40 disabled:active:scale-100 transition-all cursor-pointer"
                     aria-label="Send message"
                   >
@@ -1532,11 +1535,11 @@ export default function ChatLayout({ user, inline }: Props) {
                         placeholder="Ask a question about company documents…"
                         className="flex-1 resize-none min-h-[44px] max-h-[120px] bg-background border border-border rounded-lg px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted/60 outline-none focus:border-secondary/60 focus:ring-2 focus:ring-secondary/20 transition-all"
                         rows={1}
-                        disabled={loading}
+                        // disabled={loading}
                       />
                       <button
                         onClick={handleSend}
-                        disabled={!input.trim() || loading}
+                        disabled={!input.trim()} // || loading}
                         className="h-[44px] w-[44px] flex items-center justify-center rounded-lg bg-accent text-background hover:bg-accent/90 active:scale-95 disabled:opacity-40 disabled:active:scale-100 transition-all cursor-pointer"
                         aria-label="Send message"
                       >
