@@ -54,6 +54,9 @@ export default function ProfilePage({ user }: Props) {
       setPasswordError('New passwords do not match.')
       return
     }
+    if (newPassword == currentPassword) {
+      setPasswordError('New password cannot be same as previous one.')
+    }
 
     setUpdating(true)
 
