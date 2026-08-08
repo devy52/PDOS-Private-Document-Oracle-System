@@ -55,7 +55,8 @@ export default function ProfilePage({ user }: Props) {
       return
     }
     if (newPassword == currentPassword) {
-      setPasswordError('New password cannot be same as previous one.')
+      setPasswordError('New password must be different from current password.')
+      return
     }
 
     setUpdating(true)
@@ -72,19 +73,9 @@ export default function ProfilePage({ user }: Props) {
 
     if (error) {
       // Try to extract a user-friendly message from the edge function response
-      let message = error.message
-      let status: number | undefined
-      try {
-        const parsed = JSON.parse(error.message)
-        if (parsed.error) message = parsed.error
-      } catch {
-        // Use the raw message
-      }
-      try {
-        status = error.context?.status
-      } catch {
-        // status stays undefined
-      }
+      const ctx = error.context as { status?: number; data?: { error?: string } } | undefined
+      let message = ctx?.data?.error ?? error.message
+      const status = ctx?.status
 
       // A 401 from update-password means the session token is stale/invalid
       // (e.g. the password was changed elsewhere, which revokes other sessions)

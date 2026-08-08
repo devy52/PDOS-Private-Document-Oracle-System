@@ -98,12 +98,29 @@ const e2e = async () => {
   check('approve-access returns error for nonexistent request',
     resp.status === 500 && body.error === 'Access request not found');
 
+  // ── 8. Restore demo password ──
+  console.log('\n=== 8. Restore admin demo password ===');
+
+  resp = await fetch(`${BASE}/functions/v1/update-password`, {
+    method: 'POST',
+    headers: { 'apikey': ANON_KEY, 'Authorization': `Bearer ${NEW_ADMIN_TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ current_password: ADMIN_NEW_PASSWORD, new_password: 'password123' })
+  });
+  body = await resp.json();
+  check('restore password123 succeeds', resp.status === 200 && body.success === true);
+
+  resp = await fetch(`${BASE}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers: { 'apikey': ANON_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'admin@pdos.com', password: 'password123' })
+  });
+  body = await resp.json();
+  check('password123 works again (demo credentials valid)',
+    resp.status === 200 && !!body.access_token);
+
   // ── Summary ──
   console.log(`\n═══ RESULTS: ${passed} passed, ${failed} failed ═══`);
-  console.log(`\n⚠️  The admin password has been rotated from "password123" to:`);
-  console.log(`   ${ADMIN_NEW_PASSWORD}`);
-  console.log(`   Use this to sign in as admin@pdos.com.`);
-  console.log(`   You can change it in Profile → Password.`);
+  console.log('\n✅ Admin password restored to "password123" — demo credentials valid.');
 
   process.exit(failed > 0 ? 1 : 0);
 };
