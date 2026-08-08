@@ -1,54 +1,343 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PDOS Demo Deck</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PDOS — Private Discovery Oracle System</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reset.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.css">
   <style>
-    body {
-      margin: 0;
-      background: #0F1117;
-      color: #E8EDF2;
-      font-family: "Inter", sans-serif;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
+    /* --- Shared Layout --- */
+    html, body, .reveal, .reveal * {
+      font-family: var(--r-main-font), 'Segoe UI', system-ui, -apple-system, sans-serif !important;
     }
-    .card {
-      max-width: 600px;
-      background: #1A1D27;
-      border: 1px solid #2D3042;
-      border-radius: 12px;
-      padding: 40px;
+    .reveal h1, .reveal h2, .reveal h3,
+    .reveal .section-divider h2 {
+      font-family: var(--r-heading-font), 'Segoe UI', system-ui, sans-serif !important;
+    }
+    .two-col {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 2.5em;
+      align-items: start; text-align: left;
+    }
+    .three-col {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5em;
       text-align: center;
     }
-    h1 { font-size: 24px; margin: 0 0 8px; }
-    p { color: #9CA3AF; font-size: 14px; line-height: 1.6; margin: 0 0 24px; }
-    .badge {
-      display: inline-block;
-      padding: 4px 12px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 500;
-      background: rgba(20, 184, 166, 0.15);
-      color: #14B8A6;
-      margin-bottom: 16px;
+    .metric-row {
+      display: flex; justify-content: center; gap: 3em;
+      text-align: center; margin: 1.5em 0;
     }
-    .link {
-      color: #4F8FF7;
-      text-decoration: none;
-      font-size: 14px;
+    .metric-row > div { flex: 1; }
+    .metric {
+      font-size: 4em; font-weight: 800; line-height: 1.1; display: block;
     }
-    .link:hover { text-decoration: underline; }
+    .metric-label {
+      font-size: 0.45em; text-transform: uppercase; letter-spacing: 0.1em;
+      opacity: 0.7; margin-top: 0.4em; display: block; font-weight: 500;
+    }
+    .card {
+      border-radius: 16px; padding: 1.5em 1.8em; text-align: left;
+    }
+    .card h3 { margin: 0 0 0.4em 0; font-size: 1.1em; }
+    .card p { font-size: 0.95em; line-height: 1.5; margin: 0; }
+    .card i, .card svg {
+      width: 36px; height: 36px; stroke-width: 1.5; margin-bottom: 0.6em;
+    }
+    .icon-feature {
+      display: flex; align-items: flex-start; gap: 1em;
+      margin: 0.7em 0; text-align: left;
+    }
+    .icon-feature i, .icon-feature svg {
+      flex-shrink: 0; width: 32px; height: 32px; stroke-width: 1.5;
+      margin-top: 0.1em;
+    }
+    .icon-feature div strong { display: block; margin-bottom: 0.15em; }
+    .steps {
+      counter-reset: step; list-style: none !important; padding: 0 !important;
+    }
+    .steps li {
+      counter-increment: step; display: flex; align-items: flex-start;
+      gap: 1em; margin: 0.7em 0; padding: 0;
+    }
+    .steps li::before {
+      content: counter(step); display: flex; align-items: center;
+      justify-content: center; min-width: 2em; height: 2em;
+      border-radius: 50%; font-weight: 700; font-size: 0.9em; flex-shrink: 0;
+    }
+    .subtitle {
+      font-size: 1.2em; opacity: 0.7; font-weight: 400; margin-top: 0.3em;
+    }
+    .reveal section.section-divider {
+      display: flex; flex-direction: column; align-items: center;
+      justify-content: center; text-align: center;
+    }
+    .reveal section.section-divider h2 {
+      font-size: 3.5em; margin: 0;
+    }
+    .reveal section.section-divider h2::after { display: none; }
+
+    /* --- Clean Slate Theme --- */
+    :root {
+      --r-background-color: #f8fafc;
+      --r-main-color: #374151;
+      --r-heading-color: #111827;
+      --r-link-color: #3b82f6;
+      --r-heading-font: 'DM Sans', sans-serif;
+      --r-main-font: 'DM Sans', sans-serif;
+      --r-heading-text-transform: none;
+      --r-heading-font-weight: 700;
+      --r-main-font-size: 22px;
+    }
+    .reveal .slides section {
+      text-align: left;
+      color: #374151;
+      border-top: 4px solid #3b82f6;
+      padding-top: 1em;
+    }
+    .reveal h1 { font-size: 3.2em; color: #111827; letter-spacing: -0.02em; }
+    .reveal h2 { font-size: 2.2em; color: #111827; margin-bottom: 0.5em; }
+    .reveal h2::after {
+      content: '';
+      display: block;
+      width: 40px;
+      height: 3px;
+      background: #3b82f6;
+      margin-top: 0.4em;
+    }
+    .reveal ul { list-style: disc; padding-left: 1.4em; color: #4b5563; }
+    .reveal .highlight { color: #2563eb; font-weight: 700; }
+    .reveal .metric { color: #1d4ed8; }
+    .reveal .card {
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+    }
+    .reveal .card { color: #374151; }
+    .reveal .card h3 { color: #111827; }
+    .reveal .card i, .reveal .card svg { color: #3b82f6; }
+    .reveal .icon-feature i,
+    .reveal .icon-feature svg { color: #3b82f6; }
+    .reveal .steps li::before {
+      background: #3b82f6; color: #fff;
+    }
+    .reveal h3 { color: #111827; }
+    .reveal section.title-slide {
+      border-top: none;
+      text-align: center;
+      background: linear-gradient(180deg, #eff6ff 0%, #f8fafc 100%);
+    }
+    .reveal section.title-slide h1 { color: #1d4ed8; }
+    .reveal section.section-divider {
+      border-top: none;
+      background: #eff6ff;
+    }
+    .reveal section.section-divider h2 { color: #1d4ed8; }
   </style>
 </head>
 <body>
-  <div class="card">
-    <div class="badge">PDOS Demo</div>
-    <h1>Private Discovery Oracle System</h1>
-    <p>Enterprise document search with clearance-gated retrieval. <br/>Built with React + Supabase + Fireworks AI.</p>
-    <a class="link" href="/">Launch App →</a>
+  <div class="reveal">
+    <div class="slides">
+
+      <!-- Slide 1: Title -->
+      <section data-auto-animate class="title-slide">
+        <h1 data-id="main-heading">PDOS</h1>
+        <p class="subtitle">Private Discovery Oracle System</p>
+        <p style="margin-top: 1.2em; font-size: 1.1em; max-width: 70%; margin-left: auto; margin-right: auto; color: #4b5563;">
+          Clearance-gated enterprise document search
+        </p>
+        <p style="margin-top: 2.5em; opacity: 0.4; font-size: 0.85em; color: #6b7280;">XDEV · 2026</p>
+      </section>
+
+      <!-- Slide 2: Problem -->
+      <section data-auto-animate>
+        <h2 data-id="main-heading" style="font-size: 1em; margin-bottom: 0.2em; color: #6b7280;">PDOS</h2>
+        <h2>The Problem</h2>
+        <p style="font-size: 1.25em; line-height: 1.6; margin-top: 1em;">
+          Enterprises store critical knowledge across thousands of documents — but sensitive information needs protection. Traditional search tools either <span class="highlight">expose everything</span> or <span class="highlight">hide too much</span>.
+        </p>
+        <p style="margin-top: 1em; color: #6b7280;">
+          Employees resort to inefficient workarounds, email chains, and manually requesting access to documents they don't even know exist.
+        </p>
+      </section>
+
+      <!-- Slide 3: Solution -->
+      <section>
+        <div style="text-align: center; max-width: 80%; margin: 0 auto;">
+          <i data-lucide="shield-check" style="width: 56px; height: 56px; stroke-width: 1.5; margin-bottom: 0.4em;"></i>
+          <h2 style="text-align: center;">The Solution</h2>
+          <p style="font-size: 1.2em; line-height: 1.6; margin-top: 0.8em;">
+            PDOS is a <span class="highlight">clearance-gated</span> enterprise search assistant. Employees search naturally — results are automatically filtered by their assigned security tier. When the best answer requires higher clearance, a frictionless <span class="highlight">Request Access</span> workflow surfaces instead of a dead end.
+          </p>
+        </div>
+      </section>
+
+      <!-- Slide 4: Key Features -->
+      <section>
+        <h2>Key Features</h2>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.2em 2em; margin-top: 0.5em;">
+          <div class="icon-feature fragment fade-up">
+            <i data-lucide="search"></i>
+            <div>
+              <strong>Clearance-Gated Search</strong><br>
+              Semantic vector search respecting role-based access &mdash; All Staff, Management, Executive
+            </div>
+          </div>
+          <div class="icon-feature fragment fade-up">
+            <i data-lucide="door-open"></i>
+            <div>
+              <strong>Frictionless Access Requests</strong><br>
+              One-click request flow with HR review and realtime approval notifications
+            </div>
+          </div>
+          <div class="icon-feature fragment fade-up">
+            <i data-lucide="file-text"></i>
+            <div>
+              <strong>Document Intelligence</strong><br>
+              AI-powered PDF ingestion with extraction, chunking, and pgvector embedding
+            </div>
+          </div>
+          <div class="icon-feature fragment fade-up">
+            <i data-lucide="clipboard-list"></i>
+            <div>
+              <strong>Enterprise Audit Trail</strong><br>
+              Complete chronological log of all access requests, approvals, and denials
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Slide 5: How It Works -->
+      <section>
+        <h2>How It Works</h2>
+        <ol class="steps" style="margin-top: 0.3em;">
+          <li class="fragment fade-up">
+            <div><strong>Ingest</strong> &mdash; HR uploads PDFs with metadata and clearance tier; text is extracted, chunked, and embedded into pgvector</div>
+          </li>
+          <li class="fragment fade-up">
+            <div><strong>Search</strong> &mdash; Employee types a natural language query; PDOS generates an embedding and performs clearance-filtered vector similarity search</div>
+          </li>
+          <li class="fragment fade-up">
+            <div><strong>Respond</strong> &mdash; Matching content at or below the employee's clearance is returned as a natural language answer via LLM</div>
+          </li>
+          <li class="fragment fade-up">
+            <div><strong>Escalate</strong> &mdash; Best match requires higher clearance? A "Request Access" button surfaces instead — HR reviews, approves, and results unlock</div>
+          </li>
+        </ol>
+      </section>
+
+      <!-- Slide 6: Traction -->
+      <section>
+        <h2>Traction &amp; Capability</h2>
+        <div class="metric-row">
+          <div>
+            <span class="metric">19</span>
+            <span class="metric-label">Seeded Documents</span>
+          </div>
+          <div>
+            <span class="metric">3</span>
+            <span class="metric-label">Clearance Tiers</span>
+          </div>
+          <div>
+            <span class="metric">&lt;30s</span>
+            <span class="metric-label">Request to Access</span>
+          </div>
+        </div>
+        <p style="text-align: center; margin-top: 1em; color: #6b7280;">
+          Fully functional demo with realtime auth, Supabase backend, and AI-powered search across three clearance levels
+        </p>
+      </section>
+
+      <!-- Slide 7: Pricing -->
+      <section data-auto-animate>
+        <h2>Pricing</h2>
+        <div data-id="pricing-card" class="card" style="max-width: 60%; margin: 1em auto 0 auto; text-align: center; padding: 2em 2.5em;">
+          <i data-lucide="building-2" style="width: 40px; height: 40px; stroke-width: 1.5; margin-bottom: 0.5em;"></i>
+          <h3 style="font-size: 1.4em;">Enterprise License</h3>
+          <p style="font-size: 1em; margin-top: 0.6em; color: #6b7280;">
+            Contact us for pricing and deployment options.
+          </p>
+          <p style="font-size: 0.85em; margin-top: 1em; color: #9ca3af;">
+            Built on Supabase &amp; Fireworks AI for scalable, private deployment.
+          </p>
+        </div>
+      </section>
+
+      <!-- Slide 8: Case Study -->
+      <section data-auto-animate>
+        <h2 style="margin-bottom: 0.3em;">Case Study</h2>
+        <p style="color: #6b7280; margin-bottom: 0.8em;">
+          A Management-clearance employee searches for <span class="highlight">"compensation bands"</span>
+        </p>
+        <div class="two-col" data-id="pricing-card">
+          <div class="card" style="text-align: left;">
+            <h3><i data-lucide="eye-off" style="width: 22px; height: 22px; margin-bottom: 0; vertical-align: middle;"></i> Before</h3>
+            <p style="color: #6b7280; margin-top: 0.5em;">Only sees vague process documentation &mdash; the Performance Review Cycle &mdash; without actual salary figures. No way to know what exists at higher clearance.</p>
+          </div>
+          <div class="card" style="text-align: left;">
+            <h3><i data-lucide="eye" style="width: 22px; height: 22px; margin-bottom: 0; vertical-align: middle;"></i> After</h3>
+            <p style="color: #6b7280; margin-top: 0.5em;">Requests access, HR approves via audit trail, re-runs query &mdash; now sees Executive-level Compensation Bands with exact salary ranges by level.</p>
+          </div>
+        </div>
+        <p style="text-align: center; margin-top: 1em; font-weight: 600; color: #1d4ed8;">
+          Request to result: under 30 seconds · full audit trail preserved
+        </p>
+      </section>
+
+      <!-- Slide 9: Call to Action -->
+      <section>
+        <div style="text-align: center; max-width: 80%; margin: 0 auto;">
+          <i data-lucide="sparkles" style="width: 56px; height: 56px; stroke-width: 1.5; margin-bottom: 0.4em; color: #3b82f6;"></i>
+          <h2 style="text-align: center;">Try the Demo</h2>
+          <p style="font-size: 1.15em; line-height: 1.6; margin-top: 0.8em; color: #4b5563;">
+            Search across <span class="highlight">19 seeded documents</span> spanning three clearance tiers, request access to restricted content, and experience clearance-gated enterprise search firsthand.
+          </p>
+          <div style="margin-top: 1.5em; display: inline-block; background: #3b82f6; color: white; padding: 0.6em 2em; border-radius: 8px; font-weight: 700; font-size: 1.1em;">
+            pdos.app →
+          </div>
+        </div>
+      </section>
+
+      <!-- Slide 10: Contact -->
+      <section>
+        <div style="text-align: center; max-width: 70%; margin: 0 auto;">
+          <h2 style="text-align: center; font-size: 2.8em; color: #1d4ed8;">PDOS</h2>
+          <p class="subtitle" style="color: #6b7280;">Private Discovery Oracle System</p>
+          <div style="margin-top: 1.5em;">
+            <div class="icon-feature" style="justify-content: center;">
+              <i data-lucide="user"></i>
+              <div><strong>XDEV</strong></div>
+            </div>
+          </div>
+          <div style="margin-top: 2em; padding-top: 1.5em; border-top: 1px solid #e5e7eb;">
+            <p style="font-size: 0.85em; color: #9ca3af;">
+              Built with Supabase · Fireworks AI · React · pgvector
+            </p>
+          </div>
+        </div>
+      </section>
+
+    </div>
   </div>
+  <script src="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    Reveal.initialize({
+      width: 960,
+      height: 540,
+      margin: 0.04,
+      minScale: 0.2,
+      maxScale: 3.0,
+      hash: true,
+      transition: 'fade',
+      transitionSpeed: 'default',
+      autoAnimateEasing: 'ease-out',
+      autoAnimateDuration: 0.8,
+      controls: true,
+      progress: true,
+      center: true,
+    });
+    lucide.createIcons();
+  </script>
 </body>
 </html>
