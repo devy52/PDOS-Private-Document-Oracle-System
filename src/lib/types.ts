@@ -19,3 +19,10 @@ export interface AuditEntry extends Tables<'audit_log'> {
 export type ClearanceTier = 'all_staff' | 'management' | 'executive'
 export type UserRole = 'employee' | 'hr_admin'
 export type ReqStatus = 'pending' | 'approved' | 'denied' | 'revoked'
+
+export interface RestrictedSource {
+  id: string
+  project_name: string
+  description?: string
+  required_clearance: ClearanceTier
+}
