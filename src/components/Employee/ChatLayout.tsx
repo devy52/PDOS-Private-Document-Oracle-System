@@ -17,7 +17,7 @@ import {
   ClipboardList,
   Plus,
 } from 'lucide-react'
-import type { ClearanceTier, UserRole } from '../../lib/types'
+import type { ClearanceTier, UserRole, RestrictedSource } from '../../lib/types'
 import { CLEARANCE_LABELS, CLEARANCE_SHORT_LABELS, STATUS_LABELS } from '../../lib/constants'
 import ProfilePage from '../shared/ProfilePage'
 import { Toaster, toast } from 'react-hot-toast'
@@ -33,12 +33,13 @@ interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
   timestamp: Date
-  type?: 'answer' | 'blocked' | 'approved_notification'
+  type?: 'answer' | 'blocked' | 'approved_notification' | 'no_results'
   documentName?: string
   documentId?: string
   requiredClearance?: ClearanceTier
   variant?: 'approved' | 'denied'
   sources?: ChatMessageSource[]
+  restrictedSources?: RestrictedSource[]
 }
 
 interface Notification {
@@ -646,16 +647,26 @@ export default function ChatLayout({ user, inline }: Props) {
         throw new Error(error.message)
       }
 
-      if (data?.type === 'access_required') {
+      if (data?.type === 'no_results') {
         const assistantMsg: ChatMessage = {
           id: crypto.randomUUID(),
           role: 'assistant',
-          content: data.message,
+          content: 'No document info found.',
+          timestamp: new Date(),
+          type: 'no_results',
+        }
+        setMessages((prev) => [...prev, assistantMsg])
+        saveMessage(assistantMsg)
+      } else if (data?.type === 'access_required') {
+        // Only blocked info found — show request access card
+        const restrictedSources: RestrictedSource[] = data.restricted_sources || []
+        const assistantMsg: ChatMessage = {
+          id: crypto.randomUUID(),
+          role: 'assistant',
+          content: data.message || 'The information you\'re looking for requires higher clearance.',
           timestamp: new Date(),
           type: 'blocked',
-          documentName: data.document?.project_name,
-          documentId: data.document?.id,
-          requiredClearance: data.document?.required_clearance,
+          restrictedSources,
         }
         setMessages((prev) => [...prev, assistantMsg])
         saveMessage(assistantMsg)
@@ -667,6 +678,7 @@ export default function ChatLayout({ user, inline }: Props) {
           timestamp: new Date(),
           type: 'answer',
           sources: data.sources || [],
+          restrictedSources: data.restricted_sources || undefined,
         }
         setMessages((prev) => [...prev, assistantMsg])
         saveMessage(assistantMsg)
@@ -674,9 +686,9 @@ export default function ChatLayout({ user, inline }: Props) {
         const assistantMsg: ChatMessage = {
           id: crypto.randomUUID(),
           role: 'assistant',
-          content: "I couldn't find any relevant information. Try rephrasing your question.",
+          content: 'No document info found.',
           timestamp: new Date(),
-          type: 'answer',
+          type: 'no_results',
         }
         setMessages((prev) => [...prev, assistantMsg])
         saveMessage(assistantMsg)
@@ -916,6 +928,8 @@ export default function ChatLayout({ user, inline }: Props) {
                           ? msg.variant === 'denied'
                             ? 'bg-destructive/10 border border-destructive/30 rounded-xl px-4 py-3'
                             : 'bg-accent/10 border border-accent/30 rounded-xl px-4 py-3'
+                          : msg.type === 'no_results'
+                          ? 'bg-surface-low border border-border rounded-xl px-4 py-3'
                           : 'bg-surface-low border border-border rounded-xl rounded-bl-sm px-4 py-2.5'
                       }`}
                     >
@@ -928,19 +942,58 @@ export default function ChatLayout({ user, inline }: Props) {
                         renderReferences(msg.sources)
                       )}
 
-                      {msg.type === 'blocked' && msg.documentId && (
+                      {/* Restricted hint when answer also has blocked results above clearance */}
+                      {msg.type === 'answer' && Array.isArray(msg.restrictedSources) && msg.restrictedSources.length > 0 && (
                         <div className="mt-3 pt-3 border-t border-warning/20">
                           <div className="flex items-center gap-2 text-xs text-warning mb-2">
                             <Lock size={12} />
                             <span>
-                              Requires{' '}
-                              {CLEARANCE_LABELS[msg.requiredClearance || 'executive']} ({CLEARANCE_SHORT_LABELS[msg.requiredClearance || 'executive']}){' '}
-                              clearance
+                              There's more information available but it requires higher clearance.
                             </span>
                           </div>
+                          {msg.restrictedSources.map((rs) => (
+                            <div key={rs.id} className="flex items-center gap-2 mt-1.5">
+                              <span className="text-xs text-muted">{rs.project_name}</span>
+                              <span className="text-[10px] text-warning/60">
+                                {CLEARANCE_LABELS[rs.required_clearance]} ({CLEARANCE_SHORT_LABELS[rs.required_clearance]})
+                              </span>
+                            </div>
+                          ))}
                           <button
-                            onClick={() => handleRequestAccess(msg.documentId!, msg.documentName || 'this document')}
-                            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-warning bg-warning/10 hover:bg-warning/20 rounded-md transition-all cursor-pointer"
+                            onClick={() => handleRequestAccess(
+                              msg.restrictedSources![0].id,
+                              msg.restrictedSources![0].project_name
+                            )}
+                            className="mt-2 flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-warning bg-warning/10 hover:bg-warning/20 rounded-md transition-all cursor-pointer"
+                          >
+                            Request Access
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Blocked card when only restricted results found */}
+                      {msg.type === 'blocked' && Array.isArray(msg.restrictedSources) && msg.restrictedSources.length > 0 && (
+                        <div className="mt-3 pt-3 border-t border-warning/20">
+                          <div className="flex items-center gap-2 text-xs text-warning mb-2">
+                            <Lock size={12} />
+                            <span>
+                              The information you're looking for requires higher clearance.
+                            </span>
+                          </div>
+                          {msg.restrictedSources.map((rs) => (
+                            <div key={rs.id} className="flex items-center gap-2 mt-1.5">
+                              <span className="text-xs text-muted">{rs.project_name}</span>
+                              <span className="text-[10px] text-warning/60">
+                                {CLEARANCE_LABELS[rs.required_clearance]} ({CLEARANCE_SHORT_LABELS[rs.required_clearance]})
+                              </span>
+                            </div>
+                          ))}
+                          <button
+                            onClick={() => handleRequestAccess(
+                              msg.restrictedSources![0].id,
+                              msg.restrictedSources![0].project_name
+                            )}
+                            className="mt-2 flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-warning bg-warning/10 hover:bg-warning/20 rounded-md transition-all cursor-pointer"
                           >
                             Request Access
                           </button>
@@ -1338,6 +1391,8 @@ export default function ChatLayout({ user, inline }: Props) {
                               ? msg.variant === 'denied'
                                 ? 'bg-destructive/10 border border-destructive/30 rounded-xl px-4 py-3'
                                 : 'bg-accent/10 border border-accent/30 rounded-xl px-4 py-3'
+                              : msg.type === 'no_results'
+                              ? 'bg-surface-low border border-border rounded-xl px-4 py-3'
                               : 'bg-surface-low border border-border rounded-xl rounded-bl-sm px-4 py-2.5'
                           }`}
                         >
@@ -1349,19 +1404,58 @@ export default function ChatLayout({ user, inline }: Props) {
                             renderReferences(msg.sources)
                           )}
 
-                          {msg.type === 'blocked' && msg.documentId && (
+                          {/* Restricted hint when answer also has blocked results above clearance */}
+                          {msg.type === 'answer' && Array.isArray(msg.restrictedSources) && msg.restrictedSources.length > 0 && (
                             <div className="mt-3 pt-3 border-t border-warning/20">
                               <div className="flex items-center gap-2 text-xs text-warning mb-2">
                                 <Lock size={12} />
                                 <span>
-                                  Requires{' '}
-                                  {CLEARANCE_LABELS[msg.requiredClearance || 'executive']} ({CLEARANCE_SHORT_LABELS[msg.requiredClearance || 'executive']}){' '}
-                                  clearance
+                                  There's more information available but it requires higher clearance.
                                 </span>
                               </div>
+                              {msg.restrictedSources.map((rs) => (
+                                <div key={rs.id} className="flex items-center gap-2 mt-1.5">
+                                  <span className="text-xs text-muted">{rs.project_name}</span>
+                                  <span className="text-[10px] text-warning/60">
+                                    {CLEARANCE_LABELS[rs.required_clearance]} ({CLEARANCE_SHORT_LABELS[rs.required_clearance]})
+                                  </span>
+                                </div>
+                              ))}
                               <button
-                                onClick={() => handleRequestAccess(msg.documentId!, msg.documentName || 'this document')}
-                                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-warning bg-warning/10 hover:bg-warning/20 rounded-md transition-all cursor-pointer"
+                                onClick={() => handleRequestAccess(
+                                  msg.restrictedSources![0].id,
+                                  msg.restrictedSources![0].project_name
+                                )}
+                                className="mt-2 flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-warning bg-warning/10 hover:bg-warning/20 rounded-md transition-all cursor-pointer"
+                              >
+                                Request Access
+                              </button>
+                            </div>
+                          )}
+
+                          {/* Blocked card when only restricted results found */}
+                          {msg.type === 'blocked' && Array.isArray(msg.restrictedSources) && msg.restrictedSources.length > 0 && (
+                            <div className="mt-3 pt-3 border-t border-warning/20">
+                              <div className="flex items-center gap-2 text-xs text-warning mb-2">
+                                <Lock size={12} />
+                                <span>
+                                  The information you're looking for requires higher clearance.
+                                </span>
+                              </div>
+                              {msg.restrictedSources.map((rs) => (
+                                <div key={rs.id} className="flex items-center gap-2 mt-1.5">
+                                  <span className="text-xs text-muted">{rs.project_name}</span>
+                                  <span className="text-[10px] text-warning/60">
+                                    {CLEARANCE_LABELS[rs.required_clearance]} ({CLEARANCE_SHORT_LABELS[rs.required_clearance]})
+                                  </span>
+                                </div>
+                              ))}
+                              <button
+                                onClick={() => handleRequestAccess(
+                                  msg.restrictedSources![0].id,
+                                  msg.restrictedSources![0].project_name
+                                )}
+                                className="mt-2 flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-warning bg-warning/10 hover:bg-warning/20 rounded-md transition-all cursor-pointer"
                               >
                                 Request Access
                               </button>
