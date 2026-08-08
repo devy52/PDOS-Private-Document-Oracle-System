@@ -19,7 +19,7 @@ async function run() {
   await emailInput.fill('admin@pdos.com');
   
   const pwdInput = page.locator('input[placeholder*="password"], input[placeholder*="Password"], input[type="password"]').first();
-  await pwdInput.fill('SecureAdminib158m46!Aa1');
+  await pwdInput.fill('password123');
 
   // Click sign in button
   const signInBtn = page.locator('button[type="submit"], button:has-text("Sign In"), button:has-text("Login")').first();
