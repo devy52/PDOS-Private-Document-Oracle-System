@@ -136,6 +136,7 @@ export type Database = {
           required_clearance: string | null
           role: string
           session_id: string
+          sources: string | null
           variant: string | null
         }
         Insert: {
@@ -149,6 +150,7 @@ export type Database = {
           required_clearance?: string | null
           role: string
           session_id: string
+          sources?: string | null
           variant?: string | null
         }
         Update: {
@@ -162,6 +164,7 @@ export type Database = {
           required_clearance?: string | null
           role?: string
           session_id?: string
+          sources?: string | null
           variant?: string | null
         }
         Relationships: [

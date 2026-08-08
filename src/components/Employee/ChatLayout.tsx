@@ -370,7 +370,7 @@ export default function ChatLayout({ user, inline }: Props) {
           document_id: msg.documentId || null,
           required_clearance: msg.requiredClearance || null,
           variant: msg.variant || null,
-          sources: msg.sources || [],
+          sources: msg.sources ? JSON.stringify(msg.sources) : null,
         })
         await supabase
           .from('chat_sessions')
