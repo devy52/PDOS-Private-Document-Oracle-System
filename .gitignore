@@ -23,6 +23,6 @@ dist-ssr
 *.sln
 *.sw?
 
-# Local environment
+# Local environments
 .env
 .env.local
