@@ -1,7 +1,7 @@
 // E2E security verification for PDOS edge function fixes
 const e2e = async () => {
-  const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY;
-  const PROJECT = process.env.VITE_SUPABASE_URL;
+  const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ;
+  const PROJECT = process.env.VITE_SUPABASE_URL ;
   // const PROJECT = 'uxxlkcejbnlhltfaaheo';
   // const ANON_KEY = '<key>';
   const BASE = `https://${PROJECT}.supabase.co`;
