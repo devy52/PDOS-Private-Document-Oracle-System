@@ -38,7 +38,7 @@
 
 PDOS is an internal document search assistant for a company (demoed here as fictional **NovaTech Inc.**) where retrieval is filtered by the employee's clearance tier — **All Staff**, **Management**, or **Executive**. When the best answer to a question lives in a document above someone's clearance, PDOS doesn't just refuse — it turns the question into a live access request an HR/Admin can approve, deny, or revoke, and the answer unlocks the moment access changes.
 
-**👉 [Try the live app](https://pdos.nativelyai.app)**
+**👉 [Try the live app](https://pdos.nativelyai.app) ( Backend has been suspended )**
 
 ---
 
